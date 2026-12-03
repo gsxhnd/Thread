@@ -2,10 +2,10 @@
 //!
 //! 工作区文件（集合/请求/环境）是真相，本地 SQLite 只存历史、代理会话等运行数据。
 //!
-//! 这一层不认识任何 UI 框架：`AppCore` 持有全部共享状态，界面层（GPUI）直接
-//! 调用它的方法，没有 IPC 序列化边界。需要跨线程时走 [`AppCore::spawn`]，
+//! 这一层不认识任何 UI 框架：`AppCore` 持有全部共享状态，Tauri 桥接层直接
+//! 调用它的方法，再由 command 序列化给 React 前端。需要跨线程时走 [`AppCore::spawn`]，
 //! 它把 Tokio 的 future 挂到核心自己的 runtime 上，并返回一个 oneshot，
-//! 界面层在自己的异步任务里 await 即可，不阻塞渲染线程。
+//! 桥接层在自己的异步任务里 await 即可，不阻塞 Tauri 线程。
 
 mod atomic_file;
 mod sync_mutex;
@@ -472,7 +472,7 @@ fn install_crypto_provider() {
 ///
 /// `RUST_LOG` overrides the filter. The default keeps dependencies at `warn`
 /// and this process at `info`. The binary crate is `thread` (the package is
-/// `thread-app`); a `thread_app` directive would not match it.
+/// also named `thread`); `thread_app` directives no longer exist.
 /// Events go to stderr and to a daily file under the application data
 /// directory (`logs/thread.log.<date>`). The file is written synchronously
 /// and flushed per event so a crash still leaves the lines on disk.

@@ -5,6 +5,11 @@ logs
 # Rust
 target
 
+# Node / frontend
+node_modules
+dist
+*.tsbuildinfo
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -15,5 +20,7 @@ target
 
 # Local run data (never enters the workspace)
 *.local
+
+.npm-cache
 
 .cursor
