@@ -2,6 +2,7 @@
 //!
 //! 本地数据目录保存**不可由工作区文件重建**的运行数据：请求历史、大响应体、
 //! 机密变量值、回收站。集合/请求/环境永远以工作区文件为真相来源，不写入这里。
+//! 目录位置见 `crate::paths`：`~/.config/thread`（全平台统一）。
 
 pub mod migrations;
 
@@ -45,18 +46,13 @@ pub type SharedDb = Arc<DbState>;
 #[cfg(test)]
 static DATA_DIR_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-/// Application data directory: `<platform data dir>/thread`.
+/// Application data directory: `~/.config/thread` (unified across platforms).
 pub fn data_dir() -> PathBuf {
     #[cfg(test)]
     if let Some(dir) = DATA_DIR_OVERRIDE.get() {
         return dir.clone();
     }
-    let dir = dirs::data_dir()
-        .or_else(dirs::config_dir)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("thread");
-    let _ = std::fs::create_dir_all(&dir);
-    dir
+    crate::paths::app_dir()
 }
 
 /// Points the local data directory at a temporary folder. Test-only: the unit

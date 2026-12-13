@@ -3,8 +3,9 @@
 //! 应用级配置（与工作区无关）：HTTP 默认设置、UI 布局、最近打开的工作区。
 //! 集合/请求/环境属于工作区文件，不在这里（见 workspace 模块）。
 //!
-//! 配置文件位于 `~/.config/thread/config.toml`；每个 section 以不透明的
-//! `serde_json::Value` 保存，新增 section 时只需扩展 `ConfigFile` 与映射函数。
+//! 配置文件位于 `~/.config/thread/config.toml`（全平台统一，见 `paths` 模块）；
+//! 每个 section 以不透明的 `serde_json::Value` 保存，新增 section 时只需扩展
+//! `ConfigFile` 与映射函数。
 
 use std::collections::HashMap;
 use std::fs;
@@ -21,12 +22,13 @@ use crate::sync_mutex::lock_or_recover;
 
 const CONFIG_FILE_NAME: &str = "config.toml";
 const CONFIG_VERSION: u32 = 1;
-const APP_DIR_NAME: &str = "thread";
 
 pub const SECTION_APP_SETTINGS: &str = "app_settings";
 pub const SECTION_UI_LAYOUT: &str = "ui_layout";
 pub const SECTION_SESSION: &str = "session";
 pub const SECTION_PROXY_SETTINGS: &str = "proxy_settings";
+/// 外观（主题等），由设置页写入，所有窗口共享。
+pub const SECTION_APPEARANCE: &str = "appearance";
 
 const UI_SECTIONS: [&str; 2] = [SECTION_APP_SETTINGS, SECTION_UI_LAYOUT];
 
@@ -108,6 +110,8 @@ pub struct ConfigFile {
     pub session: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy_settings: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<Value>,
 }
 
 fn default_config_version() -> u32 {
@@ -115,12 +119,7 @@ fn default_config_version() -> u32 {
 }
 
 pub fn config_dir() -> PathBuf {
-    let dir = dirs::config_dir()
-        .or_else(dirs::data_dir)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(APP_DIR_NAME);
-    let _ = fs::create_dir_all(&dir);
-    dir
+    crate::paths::app_dir()
 }
 
 pub fn config_file_path() -> PathBuf {
@@ -261,6 +260,7 @@ fn section_value<'a>(config: &'a ConfigFile, section: &str) -> Option<&'a Value>
         SECTION_UI_LAYOUT => config.ui_layout.as_ref(),
         SECTION_SESSION => config.session.as_ref(),
         SECTION_PROXY_SETTINGS => config.proxy_settings.as_ref(),
+        SECTION_APPEARANCE => config.appearance.as_ref(),
         _ => None,
     }
 }
@@ -275,6 +275,7 @@ fn set_section_value(
         SECTION_UI_LAYOUT => config.ui_layout = value,
         SECTION_SESSION => config.session = value,
         SECTION_PROXY_SETTINGS => config.proxy_settings = value,
+        SECTION_APPEARANCE => config.appearance = value,
         _ => {
             return Err(format!("unknown config section: {section}"));
         }

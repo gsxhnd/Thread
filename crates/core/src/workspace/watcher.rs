@@ -70,7 +70,7 @@ fn walk(dir: &Path, hasher: &mut DefaultHasher, depth: usize) {
 /// `on_changed` receives the freshly scanned index whenever an external
 /// modification actually altered the index digest. The callback is invoked from
 /// the polling task, so implementations must hand the value back to their own
-/// event loop (GPUI's `cx.spawn`, a channel, …) rather than touching UI state.
+/// event loop (a Tauri emit, a channel, …) rather than touching UI state.
 pub fn spawn<F>(state: Arc<WorkspaceState>, on_changed: F)
 where
     F: Fn(&WorkspaceIndex) + Send + 'static,

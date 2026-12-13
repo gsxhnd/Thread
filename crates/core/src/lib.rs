@@ -2,10 +2,10 @@
 //!
 //! 工作区文件（集合/请求/环境）是真相，本地 SQLite 只存历史、代理会话等运行数据。
 //!
-//! 这一层不认识任何 UI 框架：`AppCore` 持有全部共享状态，界面层（GPUI）直接
-//! 调用它的方法，没有 IPC 序列化边界。需要跨线程时走 [`AppCore::spawn`]，
+//! 这一层不认识任何 UI 框架：`AppCore` 持有全部共享状态，Tauri 桥接层直接
+//! 调用它的方法，再由 command 序列化给 React 前端。需要跨线程时走 [`AppCore::spawn`]，
 //! 它把 Tokio 的 future 挂到核心自己的 runtime 上，并返回一个 oneshot，
-//! 界面层在自己的异步任务里 await 即可，不阻塞渲染线程。
+//! 桥接层在自己的异步任务里 await 即可，不阻塞 Tauri 线程。
 
 mod atomic_file;
 mod sync_mutex;
@@ -14,6 +14,7 @@ pub mod config;
 pub mod context;
 pub mod db;
 pub mod error;
+pub mod paths;
 pub mod services;
 pub mod workspace;
 
@@ -101,6 +102,13 @@ pub struct AppCore {
 impl AppCore {
     pub fn new() -> AppResult<Self> {
         install_crypto_provider();
+
+        // 旧版本把配置与数据放在平台目录（macOS: Application Support）。
+        // 迁移必须发生在打开配置与数据库之前。
+        let migration = paths::migrate_legacy_app_dir();
+        for warning in &migration.warnings {
+            tracing::warn!(%warning, "app directory migration");
+        }
 
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(4)
@@ -472,12 +480,18 @@ fn install_crypto_provider() {
 ///
 /// `RUST_LOG` overrides the filter. The default keeps dependencies at `warn`
 /// and this process at `info`. The binary crate is `thread` (the package is
-/// `thread-app`); a `thread_app` directive would not match it.
+/// also named `thread`); `thread_app` directives no longer exist.
 /// Events go to stderr and to a daily file under the application data
 /// directory (`logs/thread.log.<date>`). The file is written synchronously
 /// and flushed per event so a crash still leaves the lines on disk.
 pub fn init_tracing() {
     use tracing_subscriber::prelude::*;
+
+    // 日志目录在应用目录下，先完成旧目录迁移（OnceLock，重复调用无副作用）。
+    let migration = paths::migrate_legacy_app_dir();
+    for warning in &migration.warnings {
+        eprintln!("thread: {warning}");
+    }
 
     let log_dir = db::log_dir();
     let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
