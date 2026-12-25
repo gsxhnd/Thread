@@ -1,72 +1,86 @@
-# Thread / 灰线
+# Zerda / 沙狐
 
-> 草蛇灰线，伏脉千里 —— 追踪每一条请求的脉络。
+Zerda 是用 Rust 和 CPUI 0.4.3 构建的原生桌面 API 调试工具。用同一个工作区管理 HTTP、GraphQL、WebSocket、MQTT 和 gRPC 请求，也可以启动本机 HTTP 调试代理。
 
-**Thread** 是一款 local-first 的跨平台 API 开发与调试工具，集 **请求测试**（Postman）与 **抓包代理**（Proxyman）于一体。
+## 启动
 
-## 特性
+安装稳定版 Rust 和系统构建工具后，在仓库根目录运行：
 
-- 多协议请求测试：HTTP / gRPC / WebSocket / GraphQL / MQTT
-- 系统级网络抓包代理（HTTP/HTTPS，显式配置端口；不解密时原样转发 CONNECT）
-- 请求集合管理、环境变量、机密变量本地存储
-- cURL、Postman Collection v2.1、OpenAPI 3.x、HAR 导入/导出
-- 工作区目录级备份/恢复
-- 本地优先，数据安全可控
-- 跨平台：macOS / Windows / Linux
-
-## 当前状态
-
-阶段 0（重构基线）、阶段 1（HTTP MVP）、阶段 2 的 GraphQL / WebSocket / gRPC / MQTT 以及阶段 3 的显式 HTTP/HTTPS 代理均已可用（系统代理自动配置仍未做）。工作区文件为真相（可 Git 跟踪），请求闭环、环境变量、历史、代理控制台与 CA 证书管理均可使用。
-
-阶段 6 正在推进：cURL、Postman Collection v2.1、OpenAPI 3.x 与 HAR 的 HTTP 导入/导出已接入（OpenAPI 可导入 JSON/YAML、导出 JSON；HAR 可导入请求及导出选中的本地历史）。工作区目录级备份/恢复已接入（不含 Git 历史及本机历史/代理/密钥数据）。多平台 Release 工作流使用 Tauri 打包草稿，工件未签名/公证。自动更新和升级兼容仍待完成。Postman 导入会清除可识别的凭据字段；HAR 可能包含敏感 Headers、Cookie 和正文，分享前应检查。
-
-**UI 为 Tauri v2 + React 19 + TypeScript**。Rust 领域层与 UI 通过 Tauri command/event 桥接；Cargo workspace：
-
-- `crates/core`（`thread-core`）：纯领域层，无 UI 依赖
-- `crates/mqtt_codec`：MQTT 3.1.1 / 5.0 编解码
-- `src-tauri`（`thread` 二进制）：Tauri 后端，暴露 command 并转发代理/长连接事件
-- `src`：React 前端（Vite、shadcn/ui、Monaco、Zustand、TanStack Router/Query）
-
-## 技术栈
-
-Rust · Tauri v2 · React 19 · TypeScript · Vite · shadcn/ui · Monaco Editor · Zustand · TanStack Router/Query · tokio · hyper（代理） · rcgen + rustls（MITM CA） · SQLite（本地运行数据）
-
-## 开发
-
-```bash
-# 安装前端依赖
-npm ci
-
-# Rust 侧验证前先构建前端资源（tauri::generate_context! 编译期读取 dist/）
-npm run web:build
-
-# 运行桌面应用（启动 Vite + Tauri）
-npm run dev
-
-# 仅构建前端
-npm run web:build
-
-# 前端类型检查
-npm run typecheck
-
-# Rust 侧验证
-cargo fmt --all
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-
-# 打包（Tauri bundle）
-npm run build
+```sh
+cargo run --locked
 ```
 
-系统依赖（Tauri WebView）：
+点击标签栏的 **+** 选择协议，或在「集合」面板中打开示例。打开示例不会自动联网。HTTP 和 GraphQL 示例使用公共测试服务，请勿发送真实凭据。其他示例默认指向本机，需要有对应的服务在运行。
 
-- **macOS**：Xcode Command Line Tools。
-- **Linux**：`webkit2gtk-4.1`、`libgtk-3-dev`、`libappindicator3-dev`、`librsvg2-dev`、`libssl-dev`、`pkg-config` 等（Tauri v2 常规依赖）。
-- **Windows**：WebView2 Runtime（Windows 10/11 自带）与 MSVC 工具链。
+- **多标签**：各标签可独立编辑、发送或停止请求。拖动分隔线调整编辑区和响应区的大小。响应面板可以放在请求的下方或右侧，用响应标题栏右端的按钮切换。点击「保存」填写请求名和文件夹，已有请求可以另存为副本。
+- **活动栏**：最左侧的活动栏在集合、历史、环境和抓包之间切换，面板内容随之变化。再点一次当前项可收起面板，收起后点标签栏的侧栏图标展开。
+- **请求列表**：请求按文件夹分组，列表上方可新建文件夹，文件夹的「⋯」菜单可重命名、上移、下移和删除（其中的请求回到默认集合）。拖拽请求可调整顺序或移入其他文件夹，拖拽文件夹可调整它们的先后；右键请求也可上移、下移、移到指定文件夹或从集合中删除。
+- **快捷键**：macOS 使用 `⌘ N` 新建 HTTP 请求、`⌘ S` 保存、`⌘ Enter` 发送或连接、`⌘ W` 关闭当前标签、`⌘ ,` 打开设置。其他系统使用 `Ctrl`。
+- **环境**：从左侧「环境变量」添加键值对，在请求中用 `{{baseUrl}}/users` 这样的表达式引用。右上角选择当前环境。发送时替换一次，缺少变量会提示错误。
+- **窗口**：拖动顶部标签栏空白处移动窗口，双击执行系统标题栏操作，拖动边缘缩放。macOS 的关闭、最小化和缩放按钮位于左上角，Windows 和 Linux 的窗口按钮位于右上角。窗口自绘圆角并留出一圈透明边距给阴影；最大化时四角贴边。
+- **外观**：活动栏底部可切换浅色、深色和跟随系统；面板右上角的按钮收起面板。
+- **设置**：点击活动栏底部的齿轮，或按 `⌘ ,`，在独立窗口中调整全部偏好。改动即时生效，并写入 `~/.config/zerda/settings.json`。
 
-## 文档
+## 设置
 
-详见 [docs/](docs/) 目录。
+设置窗口分五个分区，左侧切换，右侧逐项调整：
+
+| 分区 | 内容 |
+| --- | --- |
+| 外观 | 外观模式、界面字号（12–18 px）、圆角弧度（0–20 px，控件、面板与窗口随之变化）、界面动效、窗口圆角，以及当前弧度下的控件预览 |
+| 请求 | 新请求的默认超时与是否跟随同源重定向、会话历史保留条数（10–200）、响应面板位置（底部或右侧） |
+| 工作区 | 是否显示示例请求、当前工作区目录 |
+| 抓包 | 本机 HTTP 代理的监听端口与启停 |
+| 关于 | 版本、快捷键、设置文件、集合文件与文件夹文件的位置 |
+
+窗口圆角在窗口创建时确定，所以对之后打开的窗口生效；关闭后新窗口恢复直角并铺满。偏好文件无法读取时回退到默认值，不会阻止启动。
+
+## 协议
+
+| 类型 | 用法 |
+| --- | --- |
+| HTTP / HTTPS | 在地址栏左侧选择方法。支持查询参数、请求头、JSON、文本、URL 编码表单、Bearer、Basic 和请求头形式的 API Key。可设置 1–300 秒超时，默认 30 秒。保留 3xx 原始响应。 |
+| GraphQL | 通过 POST 发送查询和变更，在右侧编辑 JSON 变量。点「获取 Schema」后，在查询中定位光标并点「字段补全」。以 `subscription` 开头的操作会通过 `graphql-transport-ws` 订阅；请输入 HTTP(S) 地址，应用会转换为 WS(S)。 |
+| WebSocket | 填入 `ws://` 或 `wss://` 地址，可配置握手请求头和自动重连。连接后发送文本或 Base64 编码的二进制消息。 |
+| MQTT | 支持 MQTT 3.1.1 和 5.0，可用 `mqtt://`、`mqtts://`、`ws://` 或 `wss://`。在连接设置中填写 Client ID 和凭据，连接后按主题订阅、取消订阅或发布，支持 QoS 0–2 及保留消息。 |
+| gRPC | 输入 `localhost:50051` 或 `https://` 地址。加载本地 `.proto`，或将路径留空并请求服务反射。选择服务和方法，填入 JSON 消息。支持一元、服务端流、客户端流、双向流和 Metadata。客户端流可继续发送消息并结束写入。 |
+
+HTTP 和 GraphQL POST 的响应预览最多保留前 512 KiB。完整且不超过 64 KiB 的 JSON 对象和数组可切换格式化视图与原文，格式化结果也受预览上限约束。历史记录保留最近 50 次 HTTP / GraphQL POST 请求和响应，退出时清除。重新发送时使用当前环境。其他协议在各自标签中显示会话日志。
+
+## 本地文件和凭据
+
+默认集合位于 `~/.config/zerda/requests.json`。点击侧栏顶部的工作区名称并选择目录后，集合保存在该目录的 `zerda.requests.json`。环境需单独点击「保存环境」并确认，文件名为同目录下的 `zerda.environments.json`。文件夹的顺序和空文件夹保存在同目录下的 `zerda.folders.json`。重启后打开默认工作区。
+
+**本地文件是明文 JSON。** 专用认证框里的令牌、API Key 值和密码不会写入请求文件。手动填写的 URL、请求头、正文和已保存的环境变量可能包含敏感信息。复制 cURL 会将解析后的请求和凭据放入剪贴板，分享前请检查。
+
+## 本地 HTTP 代理
+
+在活动栏打开「抓包」并启动代理，然后将测试客户端的 HTTP 代理指向「抓包」面板中显示的地址。默认监听 `127.0.0.1:8888`，不更改系统设置。只处理明文 HTTP，拒绝 CONNECT，不安装证书，不解密 HTTPS。
+
+代理在内存中显示最近 200 条记录，包括方法、主机、路径、状态码、耗时和内容类型。记录不含查询串、完整请求头和正文，路径本身仍可能有敏感信息。请求体上限 2 MiB，响应体上限 8 MiB，单次连接超时 60 秒。
+
+## 开发与检查
+
+根目录的 `Cargo.toml` 统一管理工作区和共享依赖。默认成员是 `crates/zerda`，所以在根目录执行 `cargo run --locked` 即可启动应用。所有 Rust 源码和测试都位于 `crates/`。
+
+| Crate | 职责 |
+| --- | --- |
+| `zerda` | 原生窗口与应用入口。`src/ui/` 包含窗口控制、主题和各个视图；`src/app/` 管理标签、工作区、后台任务和抓包列表。 |
+| `zerda-core` | 请求、环境的数据模型和本地 JSON 文件读写。 |
+| `zerda-net` | HTTP、GraphQL、WebSocket、gRPC、MQTT 客户端和会话。`tests/grpc_flow.rs` 使用本地服务验证四种 gRPC 调用模式。 |
+| `zerda-proxy` | 本地 HTTP 转发、元数据采集和队列。 |
+| `mqtt_codec` | MQTT 3.1.1 / 5.0 报文编解码。 |
+
+只有 `zerda` 依赖 CPUI。网络会话和代理通过回调通知应用处理事件，可以脱离窗口单独运行测试。
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --locked
+```
+
+在 macOS 或 Linux 上运行 `ZERDA_SCREENSHOTS=target cargo test --locked -p zerda --bin zerda` 可将 CPUI 离屏截图写入 `target/`。
 
 ## License
 
