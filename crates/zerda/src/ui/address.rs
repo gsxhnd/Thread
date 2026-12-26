@@ -1,7 +1,7 @@
 use super::{SEND_KEYS, shortcut, theme};
 use crate::app::{Editor, Source, Workspace};
 use cpui::{IconName as Icon, Key, Shortcut, Ui};
-use zerda_core::model::Protocol;
+use zerda_model::Protocol;
 impl Workspace {
     pub(super) fn address(&mut self, ui: &mut Ui<'_>) {
         let t = ui.theme();
@@ -181,8 +181,7 @@ impl Workspace {
                         && !subscription
                         && ui.menu_item("复制 cURL").icon(Icon::Code).clicked()
                     {
-                        match zerda_net::http::curl(
-                            &self.client,
+                        match zerda_http::http::curl(
                             &self.tab().draft,
                             &self.environments[self.environment].vars,
                         ) {

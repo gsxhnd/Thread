@@ -1,17 +1,15 @@
 //! Opt-in loopback HTTP proxy. No system settings, certificates or TLS interception.
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use bytes::Bytes;
-use http::{Request, Response, StatusCode, header};
 use http_body_util::{BodyExt, Full, Limited};
-use hyper::body::Incoming;
+use hyper::body::{Bytes, Incoming};
+use hyper::{HeaderMap, Method, Request, Response, StatusCode, header};
 use hyper_util::{
     client::legacy::{Client, connect::HttpConnector},
     rt::{TokioExecutor, TokioIo},
 };
-use parking_lot::Mutex;
 use tokio::net::TcpListener;
 use tokio::task::{AbortHandle, JoinSet};
 
@@ -96,7 +94,7 @@ impl Capture {
         self.queue = Queue::default();
     }
     pub fn drain(&mut self) -> VecDeque<Entry> {
-        std::mem::take(&mut *self.queue.lock())
+        std::mem::take(&mut *self.queue.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 impl Drop for Capture {
@@ -105,7 +103,7 @@ impl Drop for Capture {
     }
 }
 
-fn strip_hop_headers(headers: &mut http::HeaderMap) {
+fn strip_hop_headers(headers: &mut HeaderMap) {
     let names: Vec<_> = headers
         .get_all(header::CONNECTION)
         .iter()
@@ -136,7 +134,7 @@ async fn dispatch(
     client: Forwarder,
 ) -> Result<Response<Full<Bytes>>, StatusCode> {
     let (mut parts, body) = req.into_parts();
-    if parts.method == http::Method::CONNECT
+    if parts.method == Method::CONNECT
         || parts.uri.scheme_str() != Some("http")
         || parts.uri.host().is_none()
     {
@@ -192,7 +190,7 @@ async fn forward(
         request_type,
         response_type: content_type(response.headers()).to_owned(),
     };
-    let mut entries = queue.lock();
+    let mut entries = queue.lock().unwrap_or_else(PoisonError::into_inner);
     if entries.len() == 200 {
         entries.pop_front();
     }
@@ -202,7 +200,7 @@ async fn forward(
     Ok(response)
 }
 
-fn content_type(headers: &http::HeaderMap) -> &str {
+fn content_type(headers: &HeaderMap) -> &str {
     headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())

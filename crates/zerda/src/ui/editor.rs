@@ -1,7 +1,7 @@
 use super::small_button;
 use crate::app::{Editor, Tab};
 use cpui::{IconName as Icon, Ui};
-use zerda_core::model::{Auth, Body, Draft, Field, Protocol};
+use zerda_model::{Auth, Body, Draft, Field, Protocol, graphql_operation};
 
 pub fn show(ui: &mut Ui<'_>, tab: &mut Tab) -> bool {
     let mut load_schema = false;
@@ -141,14 +141,12 @@ pub fn show(ui: &mut Ui<'_>, tab: &mut Tab) -> bool {
 fn graphql_editor(
     ui: &mut Ui<'_>,
     d: &mut Draft,
-    schema: Option<&zerda_net::graphql::GraphqlSchema>,
+    schema: Option<&zerda_graphql::GraphqlSchema>,
 ) -> bool {
     let mut load = false;
     let mut menu = None;
     ui.row().w_fill().items_center().gap(8).children(|ui| {
-        ui.text(zerda_core::model::graphql_operation(&d.content))
-            .mono()
-            .muted();
+        ui.text(graphql_operation(&d.content)).mono().muted();
         ui.spacer();
         if ui
             .button(if schema.is_some() {
@@ -191,7 +189,7 @@ fn graphql_editor(
                 return;
             };
             ui.dropdown_menu(&menu).children(|ui| {
-                let choices = zerda_net::graphql::complete_fields(schema, before);
+                let choices = zerda_graphql::complete_fields(schema, before);
                 if choices.is_empty() {
                     ui.menu_label("当前位置没有匹配的字段");
                 }

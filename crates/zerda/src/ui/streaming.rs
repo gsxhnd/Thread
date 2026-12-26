@@ -1,7 +1,7 @@
 use super::{editor as request, small_button};
 use crate::app::{Editor, Workspace};
 use cpui::{FileDialog, IconName as Icon, Ui};
-use zerda_core::model::Protocol;
+use zerda_model::Protocol;
 
 pub fn editor(ui: &mut Ui<'_>, app: &mut Workspace) {
     let mut discover = false;

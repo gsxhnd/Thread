@@ -2,12 +2,12 @@
 
 use super::Workspace;
 use cpui::{Appearance as Mode, Options, Ui, Window};
-use zerda_core::model::Draft;
-use zerda_core::settings::Appearance;
-use zerda_core::store;
+use zerda_model::Draft;
+use zerda_settings::{Accent, Appearance, Density, Palette};
+use zerda_store as store;
 
 /// What the themes of the windows were last built from.
-pub(super) type Applied = (Appearance, u32, u32, bool);
+pub(super) type Applied = (Appearance, Palette, Accent, Density, u32, u32, bool);
 
 /// The window the settings open in, apart from the main one.
 pub fn settings_window() -> Window {
@@ -29,6 +29,9 @@ impl Workspace {
         let settings = &self.settings;
         let applied = (
             settings.appearance,
+            settings.palette,
+            settings.accent,
+            settings.density,
             settings.font_size,
             settings.radius,
             settings.motion,
@@ -65,7 +68,10 @@ impl Workspace {
             .decorations(false)
             .transparent(self.settings.window_corners)
             .parent(Window::MAIN);
-        ui.open_window(settings_window(), options);
+        ui.open_window(
+            settings_window(),
+            crate::ui::with_fonts(options, &self.settings),
+        );
     }
 
     /// The values a request starts with when nothing else is known about it.

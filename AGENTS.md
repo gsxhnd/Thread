@@ -10,7 +10,7 @@ Native desktop API client (HTTP, GraphQL, WebSocket, MQTT, gRPC + local HTTP cap
 
 ## Commands (all verified)
 
-Root `Cargo.toml` sets `default-members = ["crates/zerda"]`, so a bare `cargo test`/`cargo build` only covers the app crate (25 tests) — use `--workspace` (220 tests) like CI does. Always pass `--locked`; `Cargo.lock` is committed.
+Root `Cargo.toml` sets `default-members = ["crates/zerda"]`, so a bare `cargo test` only runs the app's tests — use `--workspace` like CI does. Always pass `--locked`; `Cargo.lock` is committed.
 
 ```sh
 cargo run --locked                      # run the app
@@ -21,7 +21,7 @@ cargo build --locked
 ```
 
 - CI (`.github/workflows/ci.yml`) runs exactly that order, on **macos-latest only**, with `-D warnings` — keep clippy clean.
-- Single test: app tests live in the binary → `cargo test --locked -p zerda --bin zerda <name>`; integration tests → `cargo test --locked -p zerda-net --test grpc_flow`.
+- Single test: app tests live in the binary → `cargo test --locked -p zerda --bin zerda <name>` (session orchestration lives in `src/app/live.rs` with its own `tests` module); protocol tests → `cargo test --locked -p zerda-grpc --test grpc_flow`, `cargo test --locked -p zerda-http --test http_workflow`, `cargo test --locked -p zerda-http --test requests`, `cargo test --locked -p zerda-graphql --test discovery`.
 - UI screenshots: `ZERDA_SCREENSHOTS=target cargo test --locked -p zerda --bin zerda` writes ~27 PNGs into `target/` (relative paths resolve from the repo root; the directory must exist). Read the PNGs to review UI changes.
 - Toolchain: edition 2024 + resolver 3; `mise.toml` pins `rust = "latest"`. No `rustfmt.toml`/`clippy.toml`, so defaults apply.
 
@@ -29,9 +29,16 @@ cargo build --locked
 
 | Crate | Role |
 | --- | --- |
-| `zerda` | Only crate that depends on cpui. `src/app/` = state, tabs, background jobs, capture list; `src/ui/` = immediate-mode views. |
-| `zerda-core` | `model.rs` (Draft/Environment) + `store.rs` (local JSON, atomic writes). |
-| `zerda-net` | HTTP, GraphQL, curl import, checks, plus `live.rs` + `services/{websocket,mqtt,grpc}` sessions. No UI dependency. |
+| `zerda` | Only crate that depends on cpui. `src/app/` = state, tabs, background jobs, capture list, session orchestration (`live.rs`); `src/ui/` = immediate-mode views. |
+| `zerda-model` | Request and environment types, including serde rules for session-only fields. No storage or settings dependency. |
+| `zerda-settings` | Application preferences, defaults and validation. No storage or model dependency. |
+| `zerda-store` | Local paths, JSON persistence and atomic writes for models and settings. Network crates don't depend on it at runtime. |
+| `zerda-net` | Network foundation only: shared error type, lock helper, IDs, timestamps and the rustls provider (`tls`; `test-tls` is dev-only). No protocol code, no dependency on protocol crates. |
+| `zerda-http` | HTTP client, uploads, checks, cURL, GraphQL POST encoding and bounded response reads. |
+| `zerda-graphql` | Schema discovery via `zerda-http`, field completion and subscriptions. |
+| `zerda-websocket` | WebSocket sessions and reconnects. |
+| `zerda-mqtt` | MQTT sessions, transport, keep-alive and QoS over `mqtt_codec`. |
+| `zerda-grpc` | Dynamic gRPC descriptors, reflection and all four call modes. |
 | `zerda-proxy` | Loopback HTTP forwarding and metadata queue. |
 | `mqtt_codec` | MQTT 3.1.1 / 5.0 codec. Standalone: own version/edition, does **not** use workspace deps. |
 
@@ -43,7 +50,7 @@ cargo build --locked
 ## Gotchas
 
 - `crates/zerda/src/tests.rs` drives the UI headless via `cpui::{Context, Offscreen}` with **hardcoded click coordinates** and pixel assertions (outer gutter / overflow at several window sizes). Layout changes — sidebar widths (`ui/sidebar.rs::width`), theme colors, padding — break `renders_workspace_at_supported_sizes` and the click tests; update the coordinates in the same change.
-- Tests never touch the network: they bind `127.0.0.1:0` and hand-write HTTP/gRPC servers (no `protoc`). Keep it that way; example drafts in `zerda-core/src/model.rs` point at httpbin.org etc. but are only data.
+- Tests never touch the network: they bind `127.0.0.1:0` and hand-write HTTP/gRPC servers (no `protoc`). Keep it that way; example drafts in `zerda-model/src/lib.rs` point at httpbin.org etc. but are only data.
 - Credentials and session-only paths must stay out of saved files: `Draft::{token, cookie, file}`, `Connection::password` and `Upload::path` are `#[serde(skip)]`, and a test asserts a saved collection does not contain the token. Do not make them serializable or write secrets into `requests.json` / `zerda.environments.json`.
 - Storage: default `~/.config/zerda/requests.json`; a chosen workspace directory uses `zerda.requests.json` + `zerda.environments.json` (`store::environment_path`) + `zerda.folders.json` (`store::folder_path`: folder order and empty folders; missing or unreadable falls back to the folders the requests name). An empty environment list is treated as an error.
 - The proxy is plain HTTP only (no CONNECT, no TLS interception) and listens on `127.0.0.1:8888` by default; `Capture::start` returns an error if that port is taken (tests set `port = 0` for an ephemeral one).

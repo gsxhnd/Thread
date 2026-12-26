@@ -1,7 +1,7 @@
 use super::{Exchange, View, Workspace, job::Job};
 use cpui::{Ui, Waker};
 use std::sync::Arc;
-use zerda_core::model::{Draft, Field};
+use zerda_model::{Draft, Field};
 
 #[derive(Default)]
 pub struct Runner {
@@ -101,7 +101,7 @@ impl Workspace {
         let vars = runner.vars.clone();
         runner.current = Some(i);
         runner.task = Some(Job::start(&self.runtime, waker, async move {
-            let result = zerda_net::http::send(&client, &draft, &vars).await;
+            let result = zerda_http::http::send(&client, &draft, &vars).await;
             Exchange {
                 draft: (*draft).clone(),
                 result,

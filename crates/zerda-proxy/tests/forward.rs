@@ -19,18 +19,18 @@ async fn proxy_forwards_local_http_and_omits_query_and_credentials_from_log() {
     let mut cap = zerda_proxy::Capture::default();
     cap.port = 0;
     cap.start(|| {}).unwrap();
-    let client = reqwest::Client::builder()
-        .proxy(reqwest::Proxy::http(format!("http://127.0.0.1:{}", cap.port)).unwrap())
-        .timeout(Duration::from_secs(4))
-        .build()
-        .unwrap();
-    let reply = client
-        .get(format!("http://{address}/echo?key=secret"))
-        .header("Proxy-Authorization", "private")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(reply.text().await.unwrap(), "pong");
+    let reply = tokio::time::timeout(Duration::from_secs(4), async {
+        let mut stream = tokio::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, cap.port)).await.unwrap();
+        let request = format!(
+            "GET http://{address}/echo?key=secret HTTP/1.1\r\nHost: {address}\r\nProxy-Authorization: private\r\nConnection: close\r\n\r\n"
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).await.unwrap();
+        reply
+    }).await.unwrap();
+    assert!(reply.starts_with("HTTP/1.1 200 "));
+    assert_eq!(reply.split_once("\r\n\r\n").unwrap().1, "pong");
     handle.await.unwrap();
     let entries = cap.drain();
     cap.stop();

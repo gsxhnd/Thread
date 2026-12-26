@@ -1,7 +1,7 @@
 use super::small_button;
 use cpui::{IconName as Icon, Ui};
-use zerda_core::model::{Check, CheckKind};
-use zerda_net::checks::Outcome;
+use zerda_http::checks::Outcome;
+use zerda_model::{Check, CheckKind};
 
 pub fn editor(ui: &mut Ui<'_>, checks: &mut Vec<Check>) {
     let t = ui.theme();

@@ -66,12 +66,33 @@ HTTP 和 GraphQL POST 的响应预览最多保留前 512 KiB。完整且不超�
 | Crate | 职责 |
 | --- | --- |
 | `zerda` | 原生窗口与应用入口。`src/ui/` 包含窗口控制、主题和各个视图；`src/app/` 管理标签、工作区、后台任务和抓包列表。 |
-| `zerda-core` | 请求、环境的数据模型和本地 JSON 文件读写。 |
-| `zerda-net` | HTTP、GraphQL、WebSocket、gRPC、MQTT 客户端和会话。`tests/grpc_flow.rs` 使用本地服务验证四种 gRPC 调用模式。 |
+| `zerda-model` | 请求草稿、协议、认证、断言、环境变量及其序列化规则。 |
+| `zerda-settings` | 应用偏好、默认值和取值范围校验。 |
+| `zerda-store` | 集合、环境、文件夹和偏好文件的路径、JSON 读写与原子替换。 |
+| `zerda-net` | 网络基础库：公共错误类型、会话标识、时间戳、锁辅助函数和按需启用的 TLS 配置。不包含任何协议实现。 |
+| `zerda-http` | HTTP(S) 请求构建与发送、上传、响应预览、断言和 cURL 导入导出。 |
+| `zerda-graphql` | 通过 `zerda-http` 获取 Schema，提供字段补全与 `graphql-transport-ws` 订阅。 |
+| `zerda-websocket` | WebSocket 连接、收发、重连和状态回调。 |
+| `zerda-mqtt` | MQTT 连接、保活、QoS 确认和订阅管理。 |
+| `zerda-grpc` | 本地协议定义、服务反射、动态消息和四种 gRPC 调用模式。 |
 | `zerda-proxy` | 本地 HTTP 转发、元数据采集和队列。 |
 | `mqtt_codec` | MQTT 3.1.1 / 5.0 报文编解码。 |
 
-只有 `zerda` 依赖 CPUI。网络会话和代理通过回调通知应用处理事件，可以脱离窗口单独运行测试。
+只有 `zerda` 依赖 CPUI。`zerda-model` 和 `zerda-settings` 相互独立，均不读写文件。`zerda-store` 依赖两者，负责持久化。`zerda-net` 只提供网络基础类型，不依赖任何协议库。协议库只依赖 `zerda-net` 和 `zerda-model`，不依赖桌面偏好和存储；HTTP 的文件导出集成测试通过开发依赖使用 `zerda-store`。
+
+桌面应用直接调用各协议库：`zerda_http::{http, checks, curl}`、`zerda_graphql`、`zerda_websocket`、`zerda_mqtt`、`zerda_grpc`。会话编排在 `zerda/src/app/live.rs`，它把草稿转换为协议操作、汇集会话事件并管理取消。各协议库可以脱离窗口单独构建和测试。
+
+### 网络模块和依赖
+
+- `zerda-http/src/http/request.rs` 把草稿和环境变量转换为 `http::Request`。构建请求和导出 cURL 都不需要连接池。`transport.rs` 通过 Hyper 和 `hyper-util` 复用连接，`hyper-rustls` 校验 HTTPS 证书并协商 HTTP/2，`tower-http` 解压 gzip。
+- `zerda-http/src/http/uploads.rs` 按段发送文件和 multipart 正文。普通请求可选择跟随最多 5 次同源重定向；文件流只发送一次。修改传输逻辑时可运行 `cargo test --locked -p zerda-http --test http_workflow`。
+- GraphQL POST 的编码由 `zerda-http` 完成。`zerda-graphql` 通过 `http::fetch_limited` 获取 Schema，不跟随重定向。普通预览限制为 512 KiB，Schema 限制为 8 MiB，均按解压后的字节数计算。运行 `cargo test --locked -p zerda-graphql --test discovery` 检查边界。
+- `zerda-mqtt/src/transport.rs` 处理 TCP、TLS、WebSocket，`packets.rs` 负责协议版本转换和报文确认。MQTT 和 GraphQL 各自直接用 `tokio-tungstenite` 处理协议握手，不依赖 `zerda-websocket` 的通用会话管理。
+- `zerda-grpc` 使用 `tonic` 的 `channel` 和 TLS 功能。`server`、`router` 只供测试服务器使用。`protox` 用于运行时读取本地 `.proto`，`prost-reflect` 用于动态消息与 JSON 的转换。运行 `cargo test --locked -p zerda-grpc --test grpc_flow` 验证四种调用模式。
+
+检查应用在当前平台使用的依赖时，运行 `cargo tree --locked -p zerda -e normal`；加 `-d` 查找重复版本，加 `-i 包名` 查找引入方。`Cargo.lock` 也包含其他平台和测试依赖。
+
+### 本地检查
 
 ```sh
 cargo fmt --all -- --check

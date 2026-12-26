@@ -1,25 +1,26 @@
-//! The strip at the top of the side panel: the workspace, then the controls that belong to the
-//! panel rather than to a request. The window's own buttons sit in the activity bar.
+//! The strip at the top of the left panel: the window's own buttons, then the workspace and the
+//! controls that belong to the panel rather than to a request.
 use crate::app::Workspace;
 use cpui::{IconName as Icon, Ui};
 
 pub const HEIGHT: f32 = 46.;
 
-pub fn left(ui: &mut Ui<'_>, app: &mut Workspace) {
-    ui.row()
-        .w_fill()
-        .h(HEIGHT)
-        .pl(8)
-        .pr(6)
-        .gap(2)
-        .items_center()
-        .drag_window()
-        .children(|ui| {
-            super::sidebar::workspace(ui, app);
-            if super::small_button(ui, "收起侧栏", Icon::Sidebar) {
-                app.sidebar = false;
-            }
-        });
+/// The width the island keeps for the three window buttons of macOS at their usual spacing.
+#[cfg(target_os = "macos")]
+pub const BUTTONS: f32 = 68.;
+
+/// The cell and the dot of a window button of macOS: 12 pixel dots, 8 pixels apart.
+#[cfg(target_os = "macos")]
+const CELL: f32 = 20.;
+#[cfg(target_os = "macos")]
+const DOT: f32 = 12.;
+
+/// The controls of the side panel, for the header that the left panel already has.
+pub fn workspace(ui: &mut Ui<'_>, app: &mut Workspace) {
+    super::sidebar::workspace(ui, app);
+    if super::small_button(ui, "收起侧栏", Icon::Sidebar) {
+        app.sidebar = false;
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -41,18 +42,24 @@ pub fn buttons(ui: &mut Ui<'_>) {
         let key = ("window-button", label);
         let last: Rect = ui.local(key, Rect::default);
         let hovered = pointer.is_some_and(|(x, y)| last.contains(x, y));
-        let (_, r) = ui.row().size(18, 24).center().children_with_response(|ui| {
-            ui.row()
-                .size(13, 13)
-                .rounded_full()
-                .bg(Color::hex(color))
-                .center()
-                .children(|ui| {
-                    if hovered {
-                        ui.icon(icon).size(9).text_color(Color::hex(0x502517));
-                    }
-                });
-        });
+        let (_, r) = ui
+            .row()
+            .size(CELL, 24)
+            .center()
+            .children_with_response(|ui| {
+                ui.row()
+                    .size(DOT, DOT)
+                    .rounded_full()
+                    .bg(Color::hex(color))
+                    .center()
+                    .children(|ui| {
+                        if hovered {
+                            ui.icon(icon)
+                                .size(DOT - 4.)
+                                .text_color(Color::hex(0x502517));
+                        }
+                    });
+            });
         ui.tooltip(&r, label);
         ui.local_mut(key, Rect::default, |rect| *rect = r.rect());
         if r.clicked() {

@@ -1,7 +1,8 @@
 use super::{Source, View, Workspace, job::Job, traffic::Traffic};
 use cpui::Ui;
 use std::{collections::BTreeSet, io, path::PathBuf, sync::Arc};
-use zerda_core::{model::Draft, store};
+use zerda_model::Draft;
+use zerda_store as store;
 
 /// What a write to the collection files changes. The files are written in the background, and
 /// the workspace takes the result only once it is on disk.
@@ -14,6 +15,12 @@ pub enum Change {
     Move {
         from: usize,
         to: usize,
+        group: String,
+    },
+    /// The example `example` joins the collection at `at`, in the folder `group`.
+    Copy {
+        example: usize,
+        at: usize,
         group: String,
     },
     /// A folder is added at the end.
@@ -149,6 +156,25 @@ impl Workspace {
         })
     }
 
+    /// The change that puts a copy of the example `example` where it was let go.
+    pub fn copy(&self, example: usize, slot: Slot) -> Option<Change> {
+        self.examples.get(example)?;
+        let group = match slot {
+            Slot::Before(i) | Slot::After(i) => self.saved.get(i)?.group.clone(),
+            Slot::Into(folder) => self.folders.get(folder)?.clone(),
+        };
+        let at = match slot {
+            Slot::Before(i) => i,
+            Slot::After(i) => i + 1,
+            Slot::Into(_) => self
+                .saved
+                .iter()
+                .rposition(|d| d.group == group)
+                .map_or(self.saved.len(), |p| p + 1),
+        };
+        Some(Change::Copy { example, at, group })
+    }
+
     /// The change that moves the request at `index` one place up or down within its folder.
     pub fn step(&self, index: usize, down: bool) -> Option<Change> {
         let group = &self.saved.get(index)?.group;
@@ -215,6 +241,11 @@ impl Workspace {
                 let mut draft = (*items.remove(*from)).clone();
                 draft.group.clone_from(group);
                 items.insert(*to, Arc::new(draft));
+            }
+            Change::Copy { example, at, group } => {
+                let mut draft = self.examples.get(*example)?.clone();
+                draft.group.clone_from(group);
+                items.insert(*at, Arc::new(draft));
             }
             Change::Create(name) => folders.push(name.clone()),
             Change::Rename { index, name } => {
@@ -390,6 +421,16 @@ impl Workspace {
                                 }
                             }
                         }
+                        Change::Copy { at, .. } => {
+                            for tab in &mut self.tabs {
+                                if let Source::Saved(i) = &mut tab.source
+                                    && *i >= at
+                                {
+                                    *i += 1;
+                                }
+                            }
+                            ui.toast("示例请求已加入集合").success();
+                        }
                         Change::Create(_)
                         | Change::Rename { .. }
                         | Change::Remove(_)
@@ -421,7 +462,7 @@ fn rejoin(items: &mut [Arc<Draft>], old: &str, name: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zerda_core::settings::Settings;
+    use zerda_settings::Settings;
 
     /// Requests named by their folder and their name.
     fn drafts(items: &[(&str, &str)]) -> Vec<Arc<Draft>> {
@@ -513,6 +554,30 @@ mod tests {
         assert_eq!(app.step(2, true), None);
         assert_eq!(app.step(1, true), mv(1, 3, "x"));
         assert_eq!(app.step(3, false), mv(3, 1, "x"));
+    }
+
+    #[test]
+    fn an_example_is_copied_where_it_is_dropped() {
+        let app = workspace(&[("", "a"), ("x", "c")]);
+        let copy = |at, group: &str| {
+            Some(Change::Copy {
+                example: 1,
+                at,
+                group: group.into(),
+            })
+        };
+        assert_eq!(app.copy(1, Slot::Before(0)), copy(0, ""));
+        assert_eq!(app.copy(1, Slot::After(1)), copy(2, "x"));
+        assert_eq!(app.copy(1, Slot::Into(0)), copy(1, ""));
+        assert_eq!(app.copy(1, Slot::Into(1)), copy(2, "x"));
+        assert_eq!(app.copy(1, Slot::Before(9)), None);
+        assert_eq!(app.copy(9, Slot::Into(0)), None);
+        let name = app.examples[1].name.clone();
+        let (items, folders) = app.apply(&copy(1, "").unwrap()).unwrap();
+        assert_eq!(folders, ["", "x"]);
+        assert_eq!(places(&items), [("a", ""), (name.as_str(), ""), ("c", "x")]);
+        // The example itself stays where it is.
+        assert_eq!(app.examples[1].name, name);
     }
 
     #[test]

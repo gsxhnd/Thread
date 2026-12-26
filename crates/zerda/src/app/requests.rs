@@ -1,11 +1,9 @@
-use super::{Workspace, job::Job};
+use super::{Session, Workspace, job::Job};
 use cpui::{Ui, Waker};
 use std::sync::Arc;
-use zerda_core::model::{Body, Draft};
-use zerda_net::{
-    http::{self, Reply},
-    live::Session,
-};
+use zerda_graphql::GraphqlSchema;
+use zerda_http::http::{self, Reply};
+use zerda_model::{Body, Draft};
 
 #[derive(Clone, Copy, PartialEq, Hash, Default)]
 pub enum Editor {
@@ -47,8 +45,8 @@ pub struct Tab {
     pub preview: Preview,
     pub session: Session,
     pub id: u64,
-    pub schema: Option<zerda_net::graphql::GraphqlSchema>,
-    schema_job: Option<Job<Result<zerda_net::graphql::GraphqlSchema, String>>>,
+    pub schema: Option<GraphqlSchema>,
+    schema_job: Option<Job<Result<GraphqlSchema, String>>>,
     task: Option<Job<Exchange>>,
 }
 impl Tab {
@@ -163,7 +161,7 @@ impl Workspace {
         if self.busy() {
             return Err("请等待文件保存完成".into());
         }
-        let draft = zerda_net::curl::parse(&self.import_command)?;
+        let draft = zerda_http::curl::parse(&self.import_command)?;
         self.open(Source::New);
         let tab = self.tab_mut();
         tab.editor = if draft.body == Body::None {
@@ -209,7 +207,7 @@ impl Workspace {
         let draft = tab.draft.clone();
         let client = self.client.clone();
         tab.schema_job = Some(Job::start(&self.runtime, waker, async move {
-            zerda_net::graphql::discover(&client, draft, &vars).await
+            zerda_graphql::discover(&client, draft, &vars).await
         }));
     }
     pub fn connect(&mut self, ui: &mut Ui<'_>, discover: bool) {
@@ -219,7 +217,7 @@ impl Workspace {
         let waker = ui.waker();
         let wake = move || waker.wake();
         if tab.draft.subscription() {
-            match http::build(&self.client, &tab.draft, vars) {
+            match http::build(&tab.draft, vars) {
                 Ok(request) => tab.session.start_subscription(request, wake),
                 Err(e) => {
                     ui.toast(e).danger();

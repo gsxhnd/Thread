@@ -1,7 +1,7 @@
 use super::small_button;
 use cpui::{FileDialog, IconName as Icon, Ui};
 use std::path::Path;
-use zerda_core::model::{Draft, Field, Upload};
+use zerda_model::{Draft, Field, Upload};
 
 pub fn file(ui: &mut Ui<'_>, d: &mut Draft, id: u64) {
     let picker = ("binary", id);

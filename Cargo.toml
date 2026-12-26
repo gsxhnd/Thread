@@ -10,40 +10,56 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-zerda-core = { path = "crates/zerda-core" }
+zerda-graphql = { path = "crates/zerda-graphql" }
+zerda-grpc = { path = "crates/zerda-grpc" }
+zerda-http = { path = "crates/zerda-http" }
+zerda-model = { path = "crates/zerda-model" }
+zerda-mqtt = { path = "crates/zerda-mqtt" }
 zerda-net = { path = "crates/zerda-net" }
 zerda-proxy = { path = "crates/zerda-proxy" }
-dirs = "6"
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "gzip", "form", "multipart", "stream"] }
+zerda-settings = { path = "crates/zerda-settings" }
+zerda-store = { path = "crates/zerda-store" }
+zerda-websocket = { path = "crates/zerda-websocket" }
+mqtt_codec = { path = "crates/mqtt_codec" }
+
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
-shlex = "2"
 tempfile = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net", "macros", "io-util"] }
-mqtt_codec = { path = "crates/mqtt_codec" }
 thiserror = "2"
-parking_lot = "0.12"
-futures-util = "0.3"
-tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
-tokio-rustls = "0.26"
-rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std"] }
-rustls-native-certs = "0.8"
-base64 = "0.23"
-bytes = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net", "macros", "io-util"] }
+tokio-stream = "0.1"
+tokio-util = { version = "0.7", features = ["io"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+# HTTP 客户端和本地代理共用 Hyper。
+base64 = "0.22"
 http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1"] }
+hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1", "http2", "rustls-platform-verifier", "tls12"] }
+hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http1"] }
+mime_guess = "2"
+percent-encoding = "2"
+rand = "0.10"
+shlex = "2"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["decompression-gzip"] }
 url = "2"
-tracing = "0.1"
-tonic = { version = "0.14", features = ["tls-native-roots", "tls-aws-lc"] }
+
+# TLS 与长连接协议
+rustls-native-certs = "0.8"
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
+tonic = { version = "0.14", default-features = false, features = ["channel", "tls-native-roots", "tls-aws-lc"] }
 prost = "0.14"
 prost-reflect = { version = "0.16", features = ["serde"] }
 protox = "0.10"
-hyper = { version = "1", features = ["server", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http1"] }
-http-body-util = "0.1"
+
+# 测试
 png = "0.18"
-tokio-stream = { version = "0.1", features = ["net"] }
-tower = "0.5"
-rcgen = "0.14"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 
 [profile.release]
 lto = "thin"

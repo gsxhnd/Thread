@@ -4,13 +4,14 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use cpui::{Context, Offscreen, Snapshot};
+use cpui::{Color, Context, Offscreen, Snapshot};
 
 use crate::app::{Exchange, Source, Workspace, settings_window};
 use crate::ui;
-use zerda_core::model::{Draft, Field};
-use zerda_core::settings::{Appearance, ResponsePosition, Settings};
-use zerda_net::http::{self, Reply};
+use zerda_http::http::{self, Reply};
+use zerda_model::{Body, Check, CheckKind, Draft, Field, Upload};
+use zerda_settings::{Accent, Appearance, Palette, ResponsePosition, Settings};
+use zerda_store as store;
 
 fn fixture() -> Workspace {
     let dir = tempfile::tempdir().unwrap();
@@ -111,7 +112,7 @@ fn renders_workspace_at_supported_sizes() {
             app.history.push_back(Exchange {
                 draft: app.tab().draft.clone(),
                 result: Ok(Reply {
-                    status: reqwest::StatusCode::CREATED,
+                    status: http::StatusCode::CREATED,
                     elapsed: Duration::from_millis(128),
                     bytes: text.len(),
                     headers: "content-type: application/json".into(),
@@ -131,8 +132,7 @@ fn renders_workspace_at_supported_sizes() {
         }
         match name {
             "assertions" | "checks-small" => {
-                use zerda_core::model::{Check, CheckKind};
-                use zerda_net::checks::Outcome;
+                use zerda_http::checks::Outcome;
                 let tab = app.tab_mut();
                 tab.editor = crate::app::Editor::Checks;
                 tab.preview = crate::app::Preview::Checks;
@@ -170,8 +170,8 @@ fn renders_workspace_at_supported_sizes() {
             }
             "multipart" | "upload-small" => {
                 let draft = &mut app.tab_mut().draft;
-                draft.body = zerda_core::model::Body::Multipart;
-                draft.uploads.push(zerda_core::model::Upload {
+                draft.body = Body::Multipart;
+                draft.uploads.push(Upload {
                     key: "avatar".into(),
                     path: Some("/files/zerda.png".into()),
                 });
@@ -327,12 +327,12 @@ fn selecting_an_example_opens_the_editor_without_sending() {
     let mut ctx = context(&mut app, false, 14);
     let mut target = Offscreen::new(1120., 760., 1.).unwrap();
     ctx.frame(&mut target, &mut app);
-    click(&mut ctx, &mut target, &mut app, 200., 313.);
+    click(&mut ctx, &mut target, &mut app, 240., 313.);
     assert_eq!(app.tab().draft, app.examples[1]);
     assert!(!app.tab().sending());
     assert!(!app.dirty(app.active));
     app.tab_mut().draft.name = "修改后的名称".into();
-    click(&mut ctx, &mut target, &mut app, 200., 277.);
+    click(&mut ctx, &mut target, &mut app, 240., 277.);
     assert_eq!(app.tabs.len(), 2);
     assert_eq!(app.tabs[0].draft.name, "修改后的名称");
     assert!(app.dirty(0));
@@ -432,7 +432,6 @@ fn save_dialog_blocks_shortcuts_and_only_writes_on_confirmation() {
 
 #[test]
 fn environments_are_explicitly_saved_and_scoped_to_each_workspace() {
-    use zerda_core::store;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("requests.json");
     let mut app = Workspace::with_settings(Ok(path.clone()), Settings::default()).unwrap();
@@ -509,16 +508,16 @@ fn window_controls_stay_in_the_activity_bar_with_the_panel_open_or_folded() {
     let mut ctx = context(&mut app, false, 14);
     let mut target = Offscreen::new(1120., 760., 1.).unwrap();
     ctx.frame(&mut target, &mut app);
-    // The buttons sit at the top of the activity bar, wherever the side panel is.
+    // The buttons sit at the top of the island, wherever the side panel is.
     for sidebar in [true, false] {
         app.sidebar = sidebar;
         ctx.frame(&mut target, &mut app);
         ctx.frame(&mut target, &mut app);
-        let close = click(&mut ctx, &mut target, &mut app, 21., 33.);
+        let close = click(&mut ctx, &mut target, &mut app, 36., 33.);
         assert!(close.request_close && !close.close_window && !close.drag_window);
-        assert!(click(&mut ctx, &mut target, &mut app, 41., 33.).minimize_window);
+        assert!(click(&mut ctx, &mut target, &mut app, 56., 33.).minimize_window);
         assert_eq!(
-            click(&mut ctx, &mut target, &mut app, 61., 33.).window_maximized,
+            click(&mut ctx, &mut target, &mut app, 76., 33.).window_maximized,
             Some(true)
         );
     }
@@ -531,22 +530,22 @@ fn activity_bar_switches_views_and_folds_the_panel() {
     let mut ctx = context(&mut app, false, 14);
     let mut target = Offscreen::new(1120., 760., 1.).unwrap();
     ctx.frame(&mut target, &mut app);
-    click(&mut ctx, &mut target, &mut app, 40., 164.);
+    click(&mut ctx, &mut target, &mut app, 54., 160.);
     assert!(app.view == View::Environments);
-    click(&mut ctx, &mut target, &mut app, 40., 208.);
+    click(&mut ctx, &mut target, &mut app, 54., 200.);
     assert!(app.view == View::Capture);
-    click(&mut ctx, &mut target, &mut app, 40., 76.);
+    click(&mut ctx, &mut target, &mut app, 54., 80.);
     assert!(app.view == View::Collection);
     // The view at hand folds its panel away, and another one brings it back.
-    click(&mut ctx, &mut target, &mut app, 40., 76.);
+    click(&mut ctx, &mut target, &mut app, 54., 80.);
     assert!(!app.sidebar && app.view == View::Collection);
-    click(&mut ctx, &mut target, &mut app, 40., 120.);
+    click(&mut ctx, &mut target, &mut app, 54., 120.);
     assert!(app.view == View::History && app.sidebar);
-    click(&mut ctx, &mut target, &mut app, 40., 76.);
+    click(&mut ctx, &mut target, &mut app, 54., 80.);
     assert!(app.view == View::Collection && app.sidebar);
-    click(&mut ctx, &mut target, &mut app, 462., 147.);
+    click(&mut ctx, &mut target, &mut app, 502., 147.);
     assert!(app.tab().editor == Editor::Auth);
-    click(&mut ctx, &mut target, &mut app, 628., 147.);
+    click(&mut ctx, &mut target, &mut app, 668., 147.);
     assert!(app.tab().editor == Editor::Body);
 }
 
@@ -595,7 +594,6 @@ fn invalid_command_does_not_overwrite_pending_edits() {
 
 #[test]
 fn collection_run_uses_environment_snapshot_stops_at_failure_and_tracks_history() {
-    use zerda_core::model::Check;
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let mut app = fixture();
     app.environments[0].vars[0] = Field {
@@ -686,7 +684,7 @@ fn runner_controls_wait_for_confirmation_and_cancel_remaining_jobs() {
     let mut ctx = context(&mut app, false, 13);
     let mut target = Offscreen::new(1120., 760., 1.).unwrap();
     ctx.frame(&mut target, &mut app);
-    click(&mut ctx, &mut target, &mut app, 195., 124.);
+    click(&mut ctx, &mut target, &mut app, 235., 124.);
     assert!(app.view == crate::app::View::Runner);
     click(&mut ctx, &mut target, &mut app, 980., 99.);
     assert!(!app.runner.running());
@@ -728,6 +726,82 @@ fn settings_window_applies_preferences_to_every_window_and_stores_them() {
 }
 
 #[test]
+fn theme_presets_switch_the_whole_look_and_are_stored() {
+    let mut app = fixture();
+    app.settings.motion = false;
+    let mut ctx = context(&mut app, false, 14);
+    let window = settings_window();
+    ctx.set_windows(window, &[cpui::Window::MAIN, window]);
+    let mut target = Offscreen::new(980., 680., 1.).unwrap();
+    for _ in 0..3 {
+        ctx.frame(&mut target, &mut app);
+    }
+    // "深海" in the first row of theme cards.
+    // "深海" in the first row of theme cards.
+    click(&mut ctx, &mut target, &mut app, 500., 295.);
+    assert_eq!(app.settings.palette, Palette::Ocean);
+    assert_eq!(app.settings.accent, Accent::Palette);
+    assert_eq!(ui::theme::preset(&app.settings), Some(1));
+    assert_eq!(ctx.theme().accent, Color::hex(0x2563eb));
+    // "紫藤" pairs zinc grays with a violet accent.
+    click(&mut ctx, &mut target, &mut app, 500., 380.);
+    assert_eq!(app.settings.palette, Palette::Zinc);
+    assert_eq!(app.settings.accent, Accent::Violet);
+    assert_eq!(ui::theme::preset(&app.settings), Some(5));
+    assert_eq!(ctx.theme().accent, Color::hex(0x7c3aed));
+    let stored: Settings =
+        serde_json::from_str(&std::fs::read_to_string(&app.settings_path).unwrap()).unwrap();
+    assert_eq!(stored, app.settings);
+    // The same presets work in dark mode.
+    app.settings.appearance = Appearance::Dark;
+    ctx.frame(&mut target, &mut app);
+    store_snapshot("settings-dark", target.snapshot());
+    assert!(ctx.theme().is_dark());
+    assert_eq!(ctx.theme().accent, Color::hex(0xa78bfa));
+    // Every window follows: the main window takes the new theme on its next frame.
+    app.settings.appearance = Appearance::Light;
+    app.settings.palette = Palette::Ocean;
+    app.settings.accent = Accent::Palette;
+    ctx.set_windows(cpui::Window::MAIN, &[cpui::Window::MAIN, window]);
+    let mut main = Offscreen::new(1120., 760., 1.).unwrap();
+    for _ in 0..3 {
+        ctx.frame(&mut main, &mut app);
+    }
+    store_snapshot("ocean", main.snapshot());
+    assert_eq!(ctx.theme().accent, Color::hex(0x2563eb));
+}
+
+#[test]
+fn settings_window_fits_its_smallest_size() {
+    let mut app = fixture();
+    app.settings.motion = false;
+    let mut ctx = context(&mut app, false, 14);
+    let window = settings_window();
+    ctx.set_windows(window, &[cpui::Window::MAIN, window]);
+    let (width, height) = (780, 540);
+    let mut target = Offscreen::new(width as f32, height as f32, 1.).unwrap();
+    for _ in 0..3 {
+        ctx.frame(&mut target, &mut app);
+    }
+    for (index, y) in [114., 150., 186., 222., 258.].into_iter().enumerate() {
+        click(&mut ctx, &mut target, &mut app, 60., y);
+        let snapshot = target.snapshot();
+        if index == 0 {
+            store_snapshot("settings-small", snapshot);
+        }
+        let pixel = |x: usize, y: usize| snapshot.pixels[y * width + x];
+        let right = pixel(width - 3, height / 2);
+        for y in (30..height - 30).step_by(11) {
+            assert_eq!(pixel(width - 3, y), right, "第 {index} 页溢出右边距");
+        }
+        let bottom = pixel(width / 2, height - 3);
+        for x in (30..width - 30).step_by(13) {
+            assert_eq!(pixel(x, height - 3), bottom, "第 {index} 页溢出底边距");
+        }
+    }
+}
+
+#[test]
 fn command_comma_opens_the_settings_window() {
     let mut app = fixture();
     let mut ctx = context(&mut app, false, 14);
@@ -742,7 +816,6 @@ fn command_comma_opens_the_settings_window() {
 
 #[test]
 fn requests_and_folders_are_dragged_into_place_and_stored() {
-    use zerda_core::store;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("zerda.requests.json");
     let mut app = Workspace::with_settings(Ok(path.clone()), Settings::default()).unwrap();
@@ -782,7 +855,7 @@ fn requests_and_folders_are_dragged_into_place_and_stored() {
         assert!(!app.busy());
     };
     let folder = |ctx: &mut Context, target: &mut Offscreen, app: &mut Workspace, name: &str| {
-        click(ctx, target, app, 255., 124.);
+        click(ctx, target, app, 295., 124.);
         app.folder_name = name.into();
         ctx.input.keys.push(cpui::Key::Enter);
         ctx.frame(target, app);
@@ -791,7 +864,7 @@ fn requests_and_folders_are_dragged_into_place_and_stored() {
         settle(ctx, target, app);
     };
     // A request dropped below another one takes its place in the list and in the file.
-    drag(&mut ctx, &mut target, &mut app, (200., 204.), (200., 285.));
+    drag(&mut ctx, &mut target, &mut app, (240., 204.), (240., 285.));
     settle(&mut ctx, &mut target, &mut app);
     assert_eq!(names(&app.saved), "b,c,a");
     assert_eq!(names(&store::read(&path).unwrap()), "b,c,a");
@@ -802,7 +875,7 @@ fn requests_and_folders_are_dragged_into_place_and_stored() {
     folder(&mut ctx, &mut target, &mut app, "x");
     assert_eq!(app.folders, ["", "x"]);
     assert_eq!(store::folders(&path), ["x"]);
-    drag(&mut ctx, &mut target, &mut app, (200., 276.), (200., 312.));
+    drag(&mut ctx, &mut target, &mut app, (240., 276.), (240., 312.));
     settle(&mut ctx, &mut target, &mut app);
     assert_eq!(names(&app.saved), "b,c,a");
     assert_eq!(app.saved[2].group, "x");
@@ -810,7 +883,7 @@ fn requests_and_folders_are_dragged_into_place_and_stored() {
     assert!(!app.dirty(app.active));
     // Folders are dragged among themselves, and keep their order in a workspace opened again.
     folder(&mut ctx, &mut target, &mut app, "y");
-    drag(&mut ctx, &mut target, &mut app, (200., 348.), (200., 265.));
+    drag(&mut ctx, &mut target, &mut app, (240., 348.), (240., 265.));
     settle(&mut ctx, &mut target, &mut app);
     assert_eq!(app.folders, ["", "y", "x"]);
     let reopened = Workspace::with_settings(Ok(path), Settings::default()).unwrap();
@@ -845,4 +918,59 @@ fn response_pane_moves_between_the_bottom_and_the_right() {
     for _ in 0..2 {
         ctx.frame(&mut target, &mut app);
     }
+}
+
+#[test]
+fn an_example_request_is_dragged_into_the_collection() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("zerda.requests.json");
+    let mut app = Workspace::with_settings(Ok(path.clone()), Settings::default()).unwrap();
+    app.settings_path = dir.path().join("settings.json");
+    app.saved = vec![std::sync::Arc::new(Draft {
+        name: "a".into(),
+        url: "https://example.org/a".into(),
+        ..Draft::default()
+    })];
+    app.filter_saved();
+    app.open(Source::Saved(0));
+    let mut ctx = context(&mut app, false, 14);
+    let (tx, rx) = std::sync::mpsc::channel();
+    ctx.set_waker(cpui::Waker::new(move || {
+        let _ = tx.send(());
+    }));
+    let mut target = Offscreen::new(1120., 760., 1.).unwrap();
+    for _ in 0..2 {
+        ctx.frame(&mut target, &mut app);
+    }
+    let example = app.examples[0].clone();
+    // The first example goes onto the header of the default folder.
+    drag(&mut ctx, &mut target, &mut app, (240., 276.), (240., 168.));
+    rx.recv_timeout(Duration::from_secs(3)).unwrap();
+    ctx.frame(&mut target, &mut app);
+    assert!(!app.busy());
+    assert_eq!(app.saved.len(), 2);
+    assert_eq!(app.saved[0].name, "a");
+    assert_eq!(*app.saved[1], example);
+    assert_eq!(store::read(&path).unwrap().len(), 2);
+    // The example itself stays in the list, and the open tab still shows its own request.
+    assert!(app.rows.contains(&crate::app::Row::Example(0)));
+    assert!(app.tab().source == Source::Saved(0));
+}
+
+#[test]
+fn the_activity_bar_switches_between_light_and_dark() {
+    let mut app = fixture();
+    app.settings.motion = false;
+    let mut ctx = context(&mut app, false, 14);
+    let mut target = Offscreen::new(1120., 760., 1.).unwrap();
+    ctx.frame(&mut target, &mut app);
+    assert!(!ctx.theme().is_dark());
+    click(&mut ctx, &mut target, &mut app, 54., 672.);
+    ctx.frame(&mut target, &mut app);
+    assert_eq!(app.settings.appearance, Appearance::Dark);
+    assert!(ctx.theme().is_dark());
+    click(&mut ctx, &mut target, &mut app, 54., 672.);
+    ctx.frame(&mut target, &mut app);
+    assert_eq!(app.settings.appearance, Appearance::Light);
+    assert!(!ctx.theme().is_dark());
 }

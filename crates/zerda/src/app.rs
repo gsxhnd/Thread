@@ -1,5 +1,6 @@
 mod collections;
 mod job;
+mod live;
 mod requests;
 mod runner;
 mod settings;
@@ -7,6 +8,7 @@ mod traffic;
 
 pub use collections::{Change, Row, Slot};
 use job::Job;
+pub use live::Session;
 pub use requests::{Editor, Exchange, Preview, Source, Tab};
 #[cfg(test)]
 pub use runner::Summary;
@@ -19,12 +21,11 @@ use traffic::Traffic;
 
 use cpui::Ui;
 use tokio::runtime::Runtime;
-use zerda_core::{
-    model::{Draft, Environment},
-    settings::Settings,
-    store,
-};
-use zerda_net::http;
+use zerda_http::http;
+use zerda_model::{Draft, Environment};
+use zerda_settings::Settings;
+use zerda_store as store;
+
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum View {
     #[default]
@@ -39,7 +40,7 @@ type SaveResult = (Change, io::Result<(Vec<Arc<Draft>>, Vec<String>)>);
 
 pub struct Workspace {
     pub runtime: Runtime,
-    pub client: reqwest::Client,
+    pub client: http::Client,
     saving: Option<Job<SaveResult>>,
     pub storage: Result<PathBuf, String>,
     pub saved: Vec<Arc<Draft>>,

@@ -11,17 +11,27 @@ mod settings;
 mod sidebar;
 mod streaming;
 mod tabs;
-mod theme;
+pub(crate) mod theme;
 mod tools;
 mod uploads;
 
 use crate::app::{Editor, Source, View, Workspace, settings_window};
-use cpui::{App, IconName as Icon, Shortcut, Ui};
+use cpui::{App, FontSpec, IconName as Icon, Options, Shortcut, Ui};
 pub use theme::{dark, light};
-use zerda_core::{
-    model::{Body, Protocol},
-    settings::{ResponsePosition, Settings},
-};
+use zerda_model::{Body, Protocol};
+use zerda_settings::{ResponsePosition, Settings};
+
+/// The fonts a window opens with: the families the settings name, ahead of the system's own.
+pub fn with_fonts(options: Options, settings: &Settings) -> Options {
+    let mut options = options;
+    if let Some(name) = settings.ui_font.family() {
+        options = options.font(FontSpec::Name(name.into()));
+    }
+    if let Some(name) = settings.mono_font.family() {
+        options = options.mono_font(FontSpec::Name(name.into()));
+    }
+    options
+}
 
 /// The transparent margin a window with rounded corners keeps around its shell, for the shadow.
 pub const FRAME: f32 = 10.;
@@ -195,31 +205,58 @@ impl App for Workspace {
 }
 
 impl Workspace {
-    /// The main window: the activity bar, a side panel, then the tab strip above the card
-    /// holding the open view.
+    /// The main window: the left panel with the activity bar and the side panel, then the tab
+    /// strip above the card holding the open view.
     fn shell(&mut self, ui: &mut Ui<'_>, width: f32, busy: bool) {
         let t = ui.theme();
+        let rail = rail::island_width(&self.settings);
+        let panel = if self.sidebar {
+            sidebar::width(width, &self.settings)
+        } else {
+            0.
+        };
         ui.row().fill().disabled(busy).children(|ui| {
-            rail::show(ui, self);
-            if self.sidebar {
-                ui.column()
-                    .w(sidebar::width(width))
-                    .h_fill()
-                    .p(FRAME)
-                    .children(|ui| {
-                        ui.column()
-                            .fill()
-                            .rounded(t.radius_lg)
-                            .bg(t.surface)
-                            .border(1, t.border)
-                            .shadow(8, 2, t.shadow)
-                            .overflow_hidden()
-                            .children(|ui| {
-                                chrome::left(ui, self);
-                                sidebar::show(ui, self);
+            ui.column()
+                .w(rail + panel + FRAME * 2.)
+                .h_fill()
+                .p(FRAME)
+                .children(|ui| {
+                    ui.column()
+                        .fill()
+                        .rounded(t.radius_lg)
+                        .bg(t.surface)
+                        .border(1, t.border)
+                        .shadow(8, 2, t.shadow)
+                        .overflow_hidden()
+                        .children(|ui| {
+                            ui.row()
+                                .w_fill()
+                                .h(chrome::HEIGHT)
+                                .pl(6)
+                                .pr(6)
+                                .gap(6)
+                                .items_center()
+                                .drag_window()
+                                .children(|ui| {
+                                    // The buttons keep the spacing they have among themselves.
+                                    ui.row().items_center().children(|ui| {
+                                        #[cfg(target_os = "macos")]
+                                        chrome::buttons(ui);
+                                    });
+                                    if self.sidebar {
+                                        chrome::workspace(ui, self);
+                                    }
+                                });
+                            ui.row().fill().children(|ui| {
+                                rail::show(ui, self);
+                                if self.sidebar {
+                                    ui.column().w(panel).h_fill().children(|ui| {
+                                        sidebar::show(ui, self);
+                                    });
+                                }
                             });
-                    });
-            }
+                        });
+                });
             ui.column()
                 .fill()
                 .pt(FRAME)

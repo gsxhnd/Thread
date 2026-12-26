@@ -3,14 +3,11 @@
 mod app;
 mod ui;
 
-use zerda_core::settings::{Appearance, Settings};
-use zerda_core::store;
-
 use cpui::{Bitmap, Options};
+use zerda_settings::{Appearance, Settings};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let app = app::Workspace::new(store::path())?;
+    let app = app::Workspace::new(zerda_store::path())?;
     let options = window_options(&app.settings);
     cpui::run(options, app)?;
     Ok(())
@@ -32,7 +29,7 @@ fn window_options(settings: &Settings) -> Options {
     if let Ok(icon) = Bitmap::from_png(include_bytes!("../assets/icon.png")) {
         options = options.icon(icon);
     }
-    options
+    ui::with_fonts(options, settings)
 }
 
 #[cfg(test)]

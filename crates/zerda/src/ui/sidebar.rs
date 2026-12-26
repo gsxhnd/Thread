@@ -1,7 +1,8 @@
 use super::{art, small_button, theme};
 use crate::app::{Row, Slot, Source, View, Workspace};
 use cpui::{FileDialog, IconName as Icon, Response, Ui};
-use zerda_core::model::{Draft, Environment};
+use zerda_model::{Draft, Environment};
+use zerda_settings::Settings;
 
 /// The name the default folder is shown under.
 pub(super) const DEFAULT_FOLDER: &str = "默认集合";
@@ -14,14 +15,9 @@ pub(super) fn folder_label(name: &str) -> &str {
     }
 }
 
-pub fn width(window: f32) -> f32 {
-    if window < 940. {
-        208.
-    } else if window < 1100. {
-        240.
-    } else {
-        262.
-    }
+/// The width of the side panel: what the settings ask for, kept within a share of the window.
+pub fn width(window: f32, settings: &Settings) -> f32 {
+    (settings.sidebar_width as f32).min(window * 0.3).round()
 }
 
 /// What the pointer carries along the request list.
@@ -29,6 +25,8 @@ pub fn width(window: f32) -> f32 {
 enum Drag {
     Request(usize),
     Folder(usize),
+    /// An example request, which joins the collection where it is let go.
+    Example(usize),
 }
 
 /// What the list is asked for while it is drawn, carried out once every row is in place.
@@ -37,6 +35,7 @@ struct Intent {
     open: Option<Source>,
     toggle: Option<Row>,
     place: Option<(usize, Slot)>,
+    copy: Option<(usize, Slot)>,
     shift: Option<(usize, usize, bool)>,
     step: Option<(usize, bool)>,
     rename: Option<usize>,
@@ -96,7 +95,7 @@ pub(super) fn workspace(ui: &mut Ui<'_>, app: &mut Workspace) {
             );
         }
         if ui.menu_item("返回默认工作区").clicked() {
-            app.switch_workspace(ui, zerda_core::store::path());
+            app.switch_workspace(ui, zerda_store::path());
         }
     });
     if let Some(dir) = ui
@@ -141,7 +140,8 @@ fn requests(ui: &mut Ui<'_>, app: &mut Workspace) {
                     })
                     .font_semibold()
                     .muted()
-                    .text_sm();
+                    .text_sm()
+                    .truncate();
                 }
                 if history {
                     ui.text(app.history.len()).muted().text_sm();
@@ -234,16 +234,16 @@ fn requests(ui: &mut Ui<'_>, app: &mut Workspace) {
                 }
                 Row::Example(index) => {
                     let source = Source::Example(index);
-                    if entry(
+                    let r = entry(
                         ui,
                         &view.examples[index],
                         view.view == View::Collection && view.tab().source == source,
                         None,
-                    )
-                    .clicked()
-                    {
+                    );
+                    if r.clicked() {
                         intent.open = Some(source);
                     }
+                    ui.drag_source(&r, || Drag::Example(index));
                 }
             });
         if let Some(&drag) = ui.drag_payload::<Drag>() {
@@ -257,6 +257,11 @@ fn requests(ui: &mut Ui<'_>, app: &mut Workspace) {
                     Drag::Folder(index) => {
                         ui.icon(Icon::Folder).size(15);
                         ui.text(view.folders[index].as_str()).w(200).truncate();
+                    }
+                    Drag::Example(index) => {
+                        let draft = &view.examples[index];
+                        theme::method(ui, draft.label());
+                        ui.text(draft.title()).w(200).truncate();
                     }
                 });
             });
@@ -281,6 +286,11 @@ fn requests(ui: &mut Ui<'_>, app: &mut Workspace) {
     }
     if let Some((from, slot)) = intent.place
         && let Some(change) = app.place(from, slot)
+    {
+        app.store(ui, change);
+    }
+    if let Some((example, slot)) = intent.copy
+        && let Some(change) = app.copy(example, slot)
     {
         app.store(ui, change);
     }
@@ -388,7 +398,7 @@ fn folder(ui: &mut Ui<'_>, app: &Workspace, index: usize, intent: &mut Intent) {
             let mut target = ui.drop_target::<Drag>(&r);
             let after = target.pointer_relative().is_some_and(|(_, y)| y >= 0.5);
             let payload = target.payload().copied();
-            let into = matches!(payload, Some(Drag::Request(_)));
+            let into = matches!(payload, Some(Drag::Request(_) | Drag::Example(_)));
             let beside = matches!(payload, Some(Drag::Folder(from))
                 if from != index && (!default || after));
             (into, beside.then_some(after), target.drop())
@@ -406,6 +416,9 @@ fn folder(ui: &mut Ui<'_>, app: &Workspace, index: usize, intent: &mut Intent) {
         }
         match dropped {
             Some(Drag::Request(from)) if into => intent.place = Some((from, Slot::Into(index))),
+            Some(Drag::Example(example)) if into => {
+                intent.copy = Some((example, Slot::Into(index)));
+            }
             Some(Drag::Folder(from)) if beside.is_some() => {
                 intent.shift = Some((from, index, beside.unwrap_or(false)));
             }
@@ -469,10 +482,12 @@ fn empty(ui: &mut Ui<'_>, index: usize, intent: &mut Intent) {
         });
     let mut target = ui.drop_target::<Drag>(&r);
     let over = target.hovered();
-    if let Some(Drag::Request(from)) = target.drop()
-        && over
-    {
-        intent.place = Some((from, Slot::Into(index)));
+    match target.drop() {
+        Some(Drag::Request(from)) if over => intent.place = Some((from, Slot::Into(index))),
+        Some(Drag::Example(example)) if over => {
+            intent.copy = Some((example, Slot::Into(index)));
+        }
+        _ => {}
     }
 }
 
@@ -492,17 +507,19 @@ fn saved(ui: &mut Ui<'_>, app: &Workspace, index: usize, intent: &mut Intent) {
         ui.drag_source(&r, || Drag::Request(index));
         let (slot, dropped) = {
             let mut target = ui.drop_target::<Drag>(&r);
-            let slot = match target.payload() {
-                Some(Drag::Request(from)) if *from != index => {
-                    let after = target.pointer_relative().is_some_and(|(_, y)| y >= 0.5);
-                    Some(if after {
-                        Slot::After(index)
-                    } else {
-                        Slot::Before(index)
-                    })
-                }
-                _ => None,
+            let over = match target.payload() {
+                Some(Drag::Request(from)) => *from != index,
+                Some(Drag::Example(_)) => true,
+                _ => false,
             };
+            let slot = over.then(|| {
+                let after = target.pointer_relative().is_some_and(|(_, y)| y >= 0.5);
+                if after {
+                    Slot::After(index)
+                } else {
+                    Slot::Before(index)
+                }
+            });
             (slot, target.drop())
         };
         if ui.is_dragging()
@@ -510,8 +527,10 @@ fn saved(ui: &mut Ui<'_>, app: &Workspace, index: usize, intent: &mut Intent) {
         {
             marker(ui, matches!(slot, Slot::After(_)));
         }
-        if let (Some(Drag::Request(from)), Some(slot)) = (dropped, slot) {
-            intent.place = Some((from, slot));
+        match (dropped, slot) {
+            (Some(Drag::Request(from)), Some(slot)) => intent.place = Some((from, slot)),
+            (Some(Drag::Example(example)), Some(slot)) => intent.copy = Some((example, slot)),
+            _ => {}
         }
         ui.context_menu(&r).children(|ui| {
             if ui.menu_item("上移").icon(Icon::ArrowUp).clicked() {

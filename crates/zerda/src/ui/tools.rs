@@ -1,7 +1,7 @@
 use super::{editor, icon_button, theme};
 use crate::app::Workspace;
 use cpui::{IconName as Icon, Ui};
-use zerda_core::model::Environment;
+use zerda_model::Environment;
 pub(super) fn title(ui: &mut Ui<'_>, icon: Icon, title: &str) {
     let t = ui.theme();
     ui.row()

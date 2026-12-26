@@ -1,0 +1,25 @@
+[package]
+name = "zerda-mqtt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mqtt_codec.workspace = true
+zerda-net = { workspace = true, features = ["tls"] }
+
+base64.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+http.workspace = true
+rustls-native-certs.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+zerda-net = { workspace = true, features = ["test-tls"] }

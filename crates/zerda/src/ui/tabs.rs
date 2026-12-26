@@ -1,4 +1,4 @@
-use super::{chrome, new_menu, shortcut, sidebar, small_button, theme};
+use super::{chrome, new_menu, rail, shortcut, sidebar, small_button, theme};
 use crate::app::{Source, View, Workspace};
 use cpui::{IconName as Icon, Shortcut, Ui};
 
@@ -6,11 +6,12 @@ impl Workspace {
     pub(super) fn tab_bar(&mut self, ui: &mut Ui<'_>) {
         let t = ui.theme();
         let width = ui.window_size().0;
-        let left = if self.sidebar {
-            sidebar::width(width)
-        } else {
-            36.
-        };
+        let left = rail::island_width(&self.settings)
+            + if self.sidebar {
+                sidebar::width(width, &self.settings)
+            } else {
+                0.
+            };
         let right = if cfg!(target_os = "macos") { 0. } else { 100. };
         let compact = width - left - right < 620.;
         let tab_width = if compact { 160. } else { 182. };

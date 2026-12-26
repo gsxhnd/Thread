@@ -2,11 +2,12 @@
 //! windows at once and is stored by the frame that follows.
 use super::{SEND_KEYS, art, chrome, theme, window_shell};
 use crate::app::Workspace;
-use cpui::{FileDialog, IconName as Icon, Ui};
-use zerda_core::settings::{
-    Appearance, FONT_SIZE, HISTORY, PORT, RADIUS, ResponsePosition, TIMEOUT,
+use cpui::{Align, Color, FileDialog, IconName as Icon, Theme, Ui};
+use zerda_settings::{
+    Accent, Appearance, Density, FONT_SIZE, HISTORY, MonoFont, PORT, RADIUS, RAIL,
+    ResponsePosition, SIDEBAR, Settings, TIMEOUT, UiFont,
 };
-use zerda_core::store;
+use zerda_store as store;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Section {
@@ -23,6 +24,45 @@ const SECTIONS: [(Section, Icon, &str); 5] = [
     (Section::Workspace, Icon::Folders, "工作区"),
     (Section::Capture, Icon::Wifi, "抓包"),
     (Section::About, Icon::Info, "关于"),
+];
+
+/// The title and the one-line description above each section's cards.
+const SECTION_INTRO: [(Section, &str, &str); 5] = [
+    (
+        Section::Appearance,
+        "外观",
+        "主题、字体与界面尺寸，改动立即应用到所有窗口",
+    ),
+    (
+        Section::Requests,
+        "请求",
+        "新请求的默认值、会话历史与响应面板",
+    ),
+    (Section::Workspace, "工作区", "集合目录与示例请求"),
+    (Section::Capture, "抓包", "本机 HTTP 代理的设置与运行状态"),
+    (Section::About, "关于", "版本、快捷键与本地数据文件"),
+];
+
+/// The families offered for the text of the interface.
+const UI_FONTS: [(UiFont, &str); 6] = [
+    (UiFont::System, "系统默认"),
+    (UiFont::PingFang, "苹方"),
+    (UiFont::YaHei, "微软雅黑"),
+    (UiFont::NotoSans, "思源黑体"),
+    (UiFont::HelveticaNeue, "Helvetica Neue"),
+    (UiFont::SegoeUi, "Segoe UI"),
+];
+
+/// The families offered for the text that lines up.
+const MONO_FONTS: [(MonoFont, &str); 8] = [
+    (MonoFont::System, "系统默认"),
+    (MonoFont::SfMono, "SF Mono"),
+    (MonoFont::Menlo, "Menlo"),
+    (MonoFont::JetBrainsMono, "JetBrains Mono"),
+    (MonoFont::CascadiaCode, "Cascadia Code"),
+    (MonoFont::Consolas, "Consolas"),
+    (MonoFont::FiraCode, "Fira Code"),
+    (MonoFont::DejaVuSansMono, "DejaVu Sans Mono"),
 ];
 
 pub fn show(ui: &mut Ui<'_>, app: &mut Workspace) {
@@ -47,60 +87,88 @@ pub fn show(ui: &mut Ui<'_>, app: &mut Workspace) {
                 #[cfg(not(target_os = "macos"))]
                 chrome::buttons(ui);
             });
+        ui.row().w_fill().h(1.).bg(t.border).children(|_| {});
         let section = ui.local("section", || Section::Appearance);
         let mut pick = None;
         ui.row().fill().children(|ui| {
             ui.column()
-                .w(204.)
+                .w(196.)
                 .h_fill()
-                .px(10)
-                .pb(10)
-                .gap(2)
+                .bg(theme::quiet(t))
+                .px(10.)
+                .py(14.)
+                .gap(14.)
                 .children(|ui| {
-                    for (id, icon, name) in SECTIONS {
-                        let selected = section == id;
-                        let color = if selected {
-                            theme::accent_ink(t)
-                        } else {
-                            t.muted_foreground
-                        };
-                        let (_, r) = ui
-                            .row()
-                            .w_fill()
-                            .h(t.control_height + 4.)
-                            .px(10)
-                            .gap(10)
-                            .items_center()
-                            .rounded(t.radius)
-                            .when(selected, |s| s.bg(theme::tint(t)))
-                            .hover(|s| {
-                                s.bg(if selected {
-                                    theme::tint(t)
-                                } else {
-                                    theme::quiet(t)
+                    ui.row().px(10.).children(|ui| {
+                        ui.text("分类").text_sm().font_semibold().muted();
+                    });
+                    ui.column().gap(2.).children(|ui| {
+                        for (id, icon, name) in SECTIONS {
+                            let selected = section == id;
+                            let color = if selected {
+                                theme::accent_ink(t)
+                            } else {
+                                t.muted_foreground
+                            };
+                            let (_, r) = ui
+                                .row()
+                                .w_fill()
+                                .h(t.control_height + 4.)
+                                .px(10)
+                                .gap(10)
+                                .items_center()
+                                .rounded(t.radius)
+                                .when(selected, |s| s.bg(theme::tint(t)))
+                                .hover(|s| {
+                                    s.bg(if selected {
+                                        theme::tint(t)
+                                    } else {
+                                        t.surface.mix(t.foreground, 0.04)
+                                    })
                                 })
-                            })
-                            .children_with_response(|ui| {
-                                ui.icon(icon).size(16).text_color(color);
-                                ui.text(name).font_medium().text_color(color);
-                            });
-                        if r.clicked() {
-                            pick = Some(id);
+                                .children_with_response(|ui| {
+                                    ui.icon(icon).size(16).text_color(color);
+                                    ui.text(name).font_medium().text_color(color);
+                                });
+                            if r.clicked() {
+                                pick = Some(id);
+                            }
                         }
-                    }
+                    });
+                    ui.spacer();
+                    ui.row().px(10.).children(|ui| {
+                        ui.text(format_args!("Zerda {}", env!("CARGO_PKG_VERSION")))
+                            .text_sm()
+                            .muted();
+                    });
                 });
+            ui.column().w(1.).h_fill().bg(t.border).children(|_| {});
             ui.scroll().fill().children(|ui| {
                 ui.column()
                     .w_fill()
-                    .pr(16.)
-                    .pb(16.)
+                    .px(20.)
+                    .pt(18.)
+                    .pb(20.)
                     .gap(14.)
-                    .children(|ui| match section {
-                        Section::Appearance => appearance(ui, app),
-                        Section::Requests => requests(ui, app),
-                        Section::Workspace => workspace(ui, app),
-                        Section::Capture => capture(ui, app),
-                        Section::About => about(ui, app),
+                    .children(|ui| {
+                        let (title, intro) = SECTION_INTRO
+                            .iter()
+                            .find(|(id, _, _)| *id == section)
+                            .map(|(_, title, intro)| (*title, *intro))
+                            .unwrap_or(("", ""));
+                        ui.column().gap(3.).children(|ui| {
+                            ui.text(title)
+                                .text_size(t.font_size_heading)
+                                .font_semibold();
+                            ui.text(intro).text_sm().muted();
+                        });
+                        match section {
+                            Section::Appearance => appearance(ui, app),
+                            Section::Requests => requests(ui, app),
+                            Section::Workspace => workspace(ui, app),
+                            Section::Capture => capture(ui, app),
+                            Section::About => about(ui, app),
+                        }
                     });
             });
         });
@@ -153,6 +221,27 @@ fn item(ui: &mut Ui<'_>, label: &str, hint: &str, control: impl FnOnce(&mut Ui<'
         });
 }
 
+/// One setting whose control needs the full width of the card, below its name and hint.
+fn item_stacked(ui: &mut Ui<'_>, label: &str, hint: &str, control: impl FnOnce(&mut Ui<'_>)) {
+    let t = ui.theme();
+    ui.row().w_fill().h(1.).bg(t.border).children(|_| {});
+    ui.column()
+        .w_fill()
+        .px(14.)
+        .pt(11.)
+        .pb(13.)
+        .gap(10.)
+        .children(|ui| {
+            ui.column().gap(2.).children(|ui| {
+                ui.text(label).font_medium();
+                if !hint.is_empty() {
+                    ui.text(hint).text_sm().muted();
+                }
+            });
+            control(ui);
+        });
+}
+
 fn slider_row(
     ui: &mut Ui<'_>,
     label: &str,
@@ -174,9 +263,174 @@ fn slider_row(
     });
 }
 
-fn appearance(ui: &mut Ui<'_>, app: &mut Workspace) {
+/// A round dot of a color, ringed while it is the one at hand.
+fn swatch(ui: &mut Ui<'_>, color: Color, selected: bool, tip: &str) -> bool {
     let t = ui.theme();
-    card(ui, "主题与弧度", |ui| {
+    let (_, r) = ui
+        .row()
+        .size(24., 24.)
+        .center()
+        .rounded_full()
+        .border(
+            if selected { 2. } else { 1. },
+            if selected { t.foreground } else { t.border },
+        )
+        .children_with_response(|ui| {
+            ui.row()
+                .size(14., 14.)
+                .rounded_full()
+                .bg(color)
+                .children(|_| {});
+        });
+    ui.tooltip(&r, tip);
+    r.clicked()
+}
+
+/// A miniature window painted in the colors of a complete theme, with its name underneath.
+fn theme_card(ui: &mut Ui<'_>, name: &str, colors: Theme, selected: bool) -> bool {
+    let t = ui.theme();
+    let mut clicked = false;
+    ui.column().w_fill().gap(6.).children(|ui| {
+        let (_, r) = ui
+            .row()
+            .w_fill()
+            .h(50.)
+            .px(7.)
+            .py(5.)
+            .rounded(t.radius)
+            .bg(colors.background)
+            .border(
+                if selected { 2. } else { 1. },
+                if selected { t.foreground } else { t.border },
+            )
+            .hover(|s| {
+                s.border(
+                    if selected { 2. } else { 1. },
+                    if selected {
+                        t.foreground
+                    } else {
+                        t.border_strong
+                    },
+                )
+            })
+            .children_with_response(|ui| {
+                ui.column()
+                    .w_fill()
+                    .h_fill()
+                    .rounded(4.)
+                    .bg(colors.surface)
+                    .border(1, colors.border)
+                    .children(|ui| {
+                        ui.row()
+                            .w_fill()
+                            .h(12.)
+                            .px(6.)
+                            .gap(4.)
+                            .items_center()
+                            .bg(colors.muted)
+                            .children(|ui| {
+                                ui.row()
+                                    .size(5., 5.)
+                                    .rounded_full()
+                                    .bg(colors.accent)
+                                    .children(|_| {});
+                                ui.row()
+                                    .w(30.)
+                                    .h(3.)
+                                    .rounded_full()
+                                    .bg(colors.border_strong)
+                                    .children(|_| {});
+                            });
+                        ui.row()
+                            .w_fill()
+                            .px(6.)
+                            .py(4.)
+                            .gap(6.)
+                            .items_center()
+                            .children(|ui| {
+                                ui.row()
+                                    .w(36.)
+                                    .h(10.)
+                                    .rounded(3.)
+                                    .bg(colors.accent)
+                                    .children(|_| {});
+                                ui.row()
+                                    .w(44.)
+                                    .h(3.)
+                                    .rounded_full()
+                                    .bg(colors.border)
+                                    .children(|_| {});
+                            });
+                    });
+            });
+        ui.text(name)
+            .w_fill()
+            .text_sm()
+            .font_medium()
+            .text_align(Align::Center)
+            .text_color(if selected {
+                theme::accent_ink(t)
+            } else {
+                t.muted_foreground
+            });
+        if r.clicked() {
+            clicked = true;
+        }
+    });
+    clicked
+}
+
+/// A small tile painted in the colors of a palette, with its name below.
+fn palette_tile(ui: &mut Ui<'_>, colors: Theme, name: &str, selected: bool) -> bool {
+    let t = ui.theme();
+    let mut clicked = false;
+    ui.column().w(58.).gap(4.).children(|ui| {
+        let (_, r) = ui
+            .row()
+            .w_fill()
+            .h(30.)
+            .px(5.)
+            .gap(4.)
+            .items_center()
+            .rounded(t.radius_sm)
+            .bg(colors.background)
+            .border(
+                if selected { 2. } else { 1. },
+                if selected { t.foreground } else { t.border },
+            )
+            .children_with_response(|ui| {
+                ui.row()
+                    .w(18.)
+                    .h(18.)
+                    .rounded(3.)
+                    .bg(colors.surface)
+                    .border(1, colors.border)
+                    .children(|_| {});
+                ui.row()
+                    .size(9., 9.)
+                    .rounded_full()
+                    .bg(colors.accent)
+                    .children(|_| {});
+            });
+        ui.text(name)
+            .w_fill()
+            .text_sm()
+            .text_align(Align::Center)
+            .text_color(if selected {
+                theme::accent_ink(t)
+            } else {
+                t.muted_foreground
+            });
+        if r.clicked() {
+            clicked = true;
+        }
+    });
+    clicked
+}
+
+fn appearance(ui: &mut Ui<'_>, app: &mut Workspace) {
+    let dark = ui.theme().is_dark();
+    card(ui, "主题", |ui| {
         item(
             ui,
             "外观模式",
@@ -190,44 +444,91 @@ fn appearance(ui: &mut Ui<'_>, app: &mut Workspace) {
                     });
             },
         );
-        slider_row(
+        let current = theme::preset(&app.settings);
+        item_stacked(
             ui,
-            "界面字号",
-            "正文与控件的大小，12 – 18 像素",
-            &mut app.settings.font_size,
-            FONT_SIZE,
-            1,
-            "px",
-        );
-        slider_row(
-            ui,
-            "圆角弧度",
-            "控件、面板与窗口的圆角，0 为直角",
-            &mut app.settings.radius,
-            RADIUS,
-            1,
-            "px",
-        );
-        item(
-            ui,
-            "界面动效",
-            "悬停、切换与弹出的过渡动画",
+            "主题方案",
+            "一键切换整套配色，也可在下方单独微调",
             |ui| {
-                ui.switch(&mut app.settings.motion, "")
-                    .aria_label("界面动效");
+                for (row, presets) in theme::THEMES.chunks(4).enumerate() {
+                    ui.row().w_fill().gap(10.).children(|ui| {
+                        for (col, preset) in presets.iter().enumerate() {
+                            let colors = Settings {
+                                palette: preset.palette,
+                                accent: preset.accent,
+                                ..app.settings.clone()
+                            };
+                            let colors = if dark {
+                                theme::dark(&colors)
+                            } else {
+                                theme::light(&colors)
+                            };
+                            if theme_card(ui, preset.name, colors, current == Some(row * 4 + col)) {
+                                app.settings.palette = preset.palette;
+                                app.settings.accent = preset.accent;
+                            }
+                        }
+                    });
+                }
             },
         );
-        item(
+        item_stacked(
             ui,
-            "窗口圆角",
-            "窗口自绘圆角，并留出阴影边距；对之后打开的窗口生效",
+            "配色底色",
+            "界面背景、面板与边框的色系",
             |ui| {
-                ui.switch(&mut app.settings.window_corners, "")
-                    .aria_label("窗口圆角");
+                ui.flow().w_fill().gap(8.).gap_y(8.).children(|ui| {
+                    for (palette, name) in theme::PALETTES {
+                        let colors = Settings {
+                            palette,
+                            accent: Accent::Palette,
+                            ..app.settings.clone()
+                        };
+                        let colors = if dark {
+                            theme::dark(&colors)
+                        } else {
+                            theme::light(&colors)
+                        };
+                        if palette_tile(ui, colors, name, app.settings.palette == palette) {
+                            app.settings.palette = palette;
+                        }
+                    }
+                });
+            },
+        );
+        let accent_name = theme::ACCENTS
+            .iter()
+            .find(|(accent, _)| *accent == app.settings.accent)
+            .map(|(_, name)| *name)
+            .unwrap_or("跟随主题");
+        item_stacked(
+            ui,
+            "强调色",
+            "按钮、选中项与焦点所用的颜色",
+            |ui| {
+                ui.row().w_fill().gap(8.).items_center().children(|ui| {
+                    for (accent, name) in theme::ACCENTS {
+                        let color = theme::accent(
+                            &Settings {
+                                accent,
+                                ..app.settings.clone()
+                            },
+                            dark,
+                        );
+                        if swatch(ui, color, app.settings.accent == accent, name) {
+                            app.settings.accent = accent;
+                        }
+                    }
+                    ui.spacer();
+                    ui.text(format_args!("当前：{accent_name}"))
+                        .text_sm()
+                        .muted();
+                });
             },
         );
     });
     card(ui, "预览", |ui| {
+        let t = ui.theme();
         ui.row()
             .w_fill()
             .px(14.)
@@ -258,6 +559,81 @@ fn appearance(ui: &mut Ui<'_>, app: &mut Workspace) {
                         ui.text("胶囊").text_sm().text_color(theme::accent_ink(t));
                     });
             });
+    });
+    card(ui, "排版与尺寸", |ui| {
+        slider_row(
+            ui,
+            "界面字号",
+            "正文与控件的大小，12 – 18 像素",
+            &mut app.settings.font_size,
+            FONT_SIZE,
+            1,
+            "px",
+        );
+        item(ui, "界面字体", "重启后生效", |ui| {
+            ui.select(&mut app.settings.ui_font, &UI_FONTS).w(200.);
+        });
+        item(
+            ui,
+            "等宽字体",
+            "请求正文、头部与代码所用的字体；重启后生效",
+            |ui| {
+                ui.select(&mut app.settings.mono_font, &MONO_FONTS).w(200.);
+            },
+        );
+        item(ui, "界面密度", "控件与行的松紧", |ui| {
+            ui.segmented(&mut app.settings.density).children(|group| {
+                group.item(Density::Comfortable, "舒适");
+                group.item(Density::Compact, "紧凑");
+            });
+        });
+        slider_row(
+            ui,
+            "圆角弧度",
+            "控件、面板与窗口的圆角，0 为直角",
+            &mut app.settings.radius,
+            RADIUS,
+            1,
+            "px",
+        );
+        slider_row(
+            ui,
+            "活动栏宽度",
+            &format!("左侧活动栏的宽度，{} – {} 像素", *RAIL.start(), *RAIL.end()),
+            &mut app.settings.rail_width,
+            RAIL,
+            1,
+            "px",
+        );
+        slider_row(
+            ui,
+            "侧边栏宽度",
+            "请求列表所在面板的宽度，180 – 360 像素",
+            &mut app.settings.sidebar_width,
+            SIDEBAR,
+            1,
+            "px",
+        );
+    });
+    card(ui, "窗口", |ui| {
+        item(
+            ui,
+            "界面动效",
+            "悬停、切换与弹出的过渡动画",
+            |ui| {
+                ui.switch(&mut app.settings.motion, "")
+                    .aria_label("界面动效");
+            },
+        );
+        item(
+            ui,
+            "窗口圆角",
+            "窗口自绘圆角，并留出阴影边距；对之后打开的窗口生效",
+            |ui| {
+                ui.switch(&mut app.settings.window_corners, "")
+                    .aria_label("窗口圆角");
+            },
+        );
     });
 }
 
