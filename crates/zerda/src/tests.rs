@@ -513,11 +513,11 @@ fn window_controls_stay_in_the_activity_bar_with_the_panel_open_or_folded() {
         app.sidebar = sidebar;
         ctx.frame(&mut target, &mut app);
         ctx.frame(&mut target, &mut app);
-        let close = click(&mut ctx, &mut target, &mut app, 36., 33.);
+        let close = click(&mut ctx, &mut target, &mut app, 27., 34.);
         assert!(close.request_close && !close.close_window && !close.drag_window);
-        assert!(click(&mut ctx, &mut target, &mut app, 56., 33.).minimize_window);
+        assert!(click(&mut ctx, &mut target, &mut app, 47., 34.).minimize_window);
         assert_eq!(
-            click(&mut ctx, &mut target, &mut app, 76., 33.).window_maximized,
+            click(&mut ctx, &mut target, &mut app, 67., 34.).window_maximized,
             Some(true)
         );
     }
@@ -684,7 +684,7 @@ fn runner_controls_wait_for_confirmation_and_cancel_remaining_jobs() {
     let mut ctx = context(&mut app, false, 13);
     let mut target = Offscreen::new(1120., 760., 1.).unwrap();
     ctx.frame(&mut target, &mut app);
-    click(&mut ctx, &mut target, &mut app, 235., 124.);
+    click(&mut ctx, &mut target, &mut app, 244., 121.);
     assert!(app.view == crate::app::View::Runner);
     click(&mut ctx, &mut target, &mut app, 980., 99.);
     assert!(!app.runner.running());
@@ -855,7 +855,7 @@ fn requests_and_folders_are_dragged_into_place_and_stored() {
         assert!(!app.busy());
     };
     let folder = |ctx: &mut Context, target: &mut Offscreen, app: &mut Workspace, name: &str| {
-        click(ctx, target, app, 295., 124.);
+        click(ctx, target, app, 274., 121.);
         app.folder_name = name.into();
         ctx.input.keys.push(cpui::Key::Enter);
         ctx.frame(target, app);
@@ -864,7 +864,7 @@ fn requests_and_folders_are_dragged_into_place_and_stored() {
         settle(ctx, target, app);
     };
     // A request dropped below another one takes its place in the list and in the file.
-    drag(&mut ctx, &mut target, &mut app, (240., 204.), (240., 285.));
+    drag(&mut ctx, &mut target, &mut app, (240., 202.), (240., 282.));
     settle(&mut ctx, &mut target, &mut app);
     assert_eq!(names(&app.saved), "b,c,a");
     assert_eq!(names(&store::read(&path).unwrap()), "b,c,a");
@@ -875,7 +875,7 @@ fn requests_and_folders_are_dragged_into_place_and_stored() {
     folder(&mut ctx, &mut target, &mut app, "x");
     assert_eq!(app.folders, ["", "x"]);
     assert_eq!(store::folders(&path), ["x"]);
-    drag(&mut ctx, &mut target, &mut app, (240., 276.), (240., 312.));
+    drag(&mut ctx, &mut target, &mut app, (240., 274.), (240., 310.));
     settle(&mut ctx, &mut target, &mut app);
     assert_eq!(names(&app.saved), "b,c,a");
     assert_eq!(app.saved[2].group, "x");
@@ -883,7 +883,7 @@ fn requests_and_folders_are_dragged_into_place_and_stored() {
     assert!(!app.dirty(app.active));
     // Folders are dragged among themselves, and keep their order in a workspace opened again.
     folder(&mut ctx, &mut target, &mut app, "y");
-    drag(&mut ctx, &mut target, &mut app, (240., 348.), (240., 265.));
+    drag(&mut ctx, &mut target, &mut app, (240., 346.), (240., 265.));
     settle(&mut ctx, &mut target, &mut app);
     assert_eq!(app.folders, ["", "y", "x"]);
     let reopened = Workspace::with_settings(Ok(path), Settings::default()).unwrap();
@@ -944,7 +944,7 @@ fn an_example_request_is_dragged_into_the_collection() {
     }
     let example = app.examples[0].clone();
     // The first example goes onto the header of the default folder.
-    drag(&mut ctx, &mut target, &mut app, (240., 276.), (240., 168.));
+    drag(&mut ctx, &mut target, &mut app, (240., 274.), (240., 166.));
     rx.recv_timeout(Duration::from_secs(3)).unwrap();
     ctx.frame(&mut target, &mut app);
     assert!(!app.busy());

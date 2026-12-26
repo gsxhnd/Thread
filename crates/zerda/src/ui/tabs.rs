@@ -11,7 +11,8 @@ impl Workspace {
                 sidebar::width(width, &self.settings)
             } else {
                 0.
-            };
+            }
+            + super::FRAME * 2.;
         let right = if cfg!(target_os = "macos") { 0. } else { 100. };
         let compact = width - left - right < 620.;
         let tab_width = if compact { 160. } else { 182. };
@@ -25,7 +26,8 @@ impl Workspace {
         ui.row()
             .w_fill()
             .h(chrome::HEIGHT)
-            .pr(2)
+            .pl(8)
+            .pr(8)
             .gap(5)
             .items_center()
             .drag_window()
@@ -45,10 +47,8 @@ impl Workspace {
                         .pl(12)
                         .pr(4)
                         .items_center()
-                        .when(selected, |s| {
-                            s.bg(t.surface).border(1, t.border).shadow(6, 1, t.shadow)
-                        })
-                        .hover(|s| s.bg(if selected { t.surface } else { t.muted }))
+                        .when(selected, |s| s.bg(theme::tint(t)))
+                        .hover(|s| s.bg(if selected { theme::tint(t) } else { t.muted }))
                         .children_with_response(|ui| {
                             if tab.sending() || (tab.session.active() && !tab.session.ready) {
                                 ui.spinner().size(14);

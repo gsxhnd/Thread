@@ -393,6 +393,12 @@ pub fn quiet(t: Theme) -> Color {
         .mix(t.foreground, if t.is_dark() { 0.035 } else { 0.025 })
 }
 
+/// The sidebar sits flush against the window shell, a shade quieter than the main card.
+pub fn sidebar(t: Theme) -> Color {
+    t.surface
+        .mix(t.background, if t.is_dark() { 0.55 } else { 0.45 })
+}
+
 pub fn method_color(t: Theme, label: &str) -> Color {
     let (light, dark) = match label {
         "GET" | "WS" => return t.success,
